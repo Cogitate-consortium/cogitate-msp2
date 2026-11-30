@@ -3,7 +3,7 @@
 
 One model per seed:
   HitFace, HitObject, seed_ts, ppi_HitFace (EV1 x EV3), ppi_HitObject (EV2 x EV3),
-  plus the existing miss/FA/CR nuisance EVs.
+  plus miss / FA (none, face, object) / CR nuisance EVs.
 
 Contrasts: seed, ppi_HitFace, ppi_HitObject, ppi_pref_gt_nonpref (cope 4).
 FFA: +ppi_HitFace -ppi_HitObject; LOC: +ppi_HitObject -ppi_HitFace.
@@ -17,14 +17,18 @@ from pathlib import Path
 
 TEMPLATE_BIDS = "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids"
 SPACE = "MNI152NLin2009cAsym"
-N_EVS = 15
 N_CONS = 4
+N_TASK_EVS = 5  # HitFace, HitObject, seed, ppi_HitFace, ppi_HitObject
 
 NUISANCE = (
     ("miss_object_left", "MissObjectLeft_EV.txt"),
     ("miss_object_right", "MissObjectRight_EV.txt"),
     ("fa_none_left", "FalsealarmNoneLeft_EV.txt"),
     ("fa_none_right", "FalsealarmNoneRight_EV.txt"),
+    ("fa_face_left", "FalsealarmFaceLeft_EV.txt"),
+    ("fa_face_right", "FalsealarmFaceRight_EV.txt"),
+    ("fa_object_left", "FalsealarmObjectLeft_EV.txt"),
+    ("fa_object_right", "FalsealarmObjectRight_EV.txt"),
     ("cr_face_left", "CorrectrejectFaceLeft_EV.txt"),
     ("cr_face_right", "CorrectrejectFaceRight_EV.txt"),
     ("cr_object_left", "CorrectrejectObjectLeft_EV.txt"),
@@ -32,6 +36,7 @@ NUISANCE = (
     ("miss_face_left", "MissFaceLeft_EV.txt"),
     ("miss_face_right", "MissFaceRight_EV.txt"),
 )
+N_EVS = N_TASK_EVS + len(NUISANCE)
 
 
 def ev_path(stem: str) -> str:
@@ -485,15 +490,16 @@ set fmri(overwrite_yn) 0
 def build(analysis: str) -> str:
     seed = "FFA" if analysis == "PPI_FFA" else "LOC"
     seed_title = f"{seed}_ts"
+    z = [0] * len(NUISANCE)
     # cope4: preferred minus non-preferred
     if analysis == "PPI_FFA":
-        diff = [0, 0, 0, 1, -1] + [0] * 10
+        diff = [0, 0, 0, 1, -1] + z
     else:
-        diff = [0, 0, 0, -1, 1] + [0] * 10
+        diff = [0, 0, 0, -1, 1] + z
     contrasts = [
-        ("seed", [0, 0, 1, 0, 0] + [0] * 10),
-        ("ppi_HitFace", [0, 0, 0, 1, 0] + [0] * 10),
-        ("ppi_HitObject", [0, 0, 0, 0, 1] + [0] * 10),
+        ("seed", [0, 0, 1, 0, 0] + z),
+        ("ppi_HitFace", [0, 0, 0, 1, 0] + z),
+        ("ppi_HitObject", [0, 0, 0, 0, 1] + z),
         ("ppi_pref_gt_nonpref", diff),
     ]
 

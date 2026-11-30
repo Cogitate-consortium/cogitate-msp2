@@ -71,8 +71,8 @@ concat_lr() {
     local out="$3"
     require_ev "$left"
     require_ev "$right"
-    cat "$left" > "$out"
-    cat "$right" >> "$out"
+    # Drop 0 0 0 placeholders from empty L/R files; keep only real events.
+    awk '$3+0 != 0' "$left" "$right" > "$out"
 }
 
 declare -a RUNS=(1 2 3 4)

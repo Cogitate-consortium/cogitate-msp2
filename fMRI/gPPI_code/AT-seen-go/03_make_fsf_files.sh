@@ -62,10 +62,12 @@ fi
 
 echo ">> Number of subjects to use: ${#SUBJECTS[@]} (SYNCHRONY_min_seen == TRUE; list: $SUBJECT_CSV)"
 
+# True if the 3-column EV has at least one real event (non-zero weight).
+# Upstream empty conditions are a 0 0 0 placeholder, not an empty file.
 ev_has_events() {
     local path="$1"
     [ -f "$path" ] || return 1
-    grep -q '[^[:space:]]' "$path"
+    awk '$3+0 != 0 { found=1; exit } END { exit !found }' "$path"
 }
 
 rewrite_regstandard() {
@@ -125,11 +127,11 @@ for subj in "${SUBJECTS[@]}"; do
                 continue
             fi
             if ! ev_has_events "$hit_face"; then
-                skip_1st "empty/missing HitFace ${hit_face}"
+                skip_1st "no real HitFace events ${hit_face}"
                 continue
             fi
             if ! ev_has_events "$hit_object"; then
-                skip_1st "empty/missing HitObject ${hit_object}"
+                skip_1st "no real HitObject events ${hit_object}"
                 continue
             fi
 
