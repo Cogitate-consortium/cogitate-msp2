@@ -24,6 +24,8 @@ GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/AT-seen-go"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_1st_level"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/PPI_1st_lvl.sh"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 
 # Use the same subject list/filtering as in 02_make_timecourse_files.sh and 03_make_fsf_files.sh
 if [ ! -f "$SUBJECT_CSV" ]; then
@@ -89,10 +91,13 @@ for subj in "${SUBJECTS[@]}" ; do
 		feat_log="${job_dir}/feat_${subj_id}_run-${i_run}_Replay_${analysis}.log"
 		slurm_out="${job_dir}/slurm_${subj_id}_run-${i_run}_Replay_${analysis}_%j.out"
 
-    	if [ -f "$run_marker" ] ; then
+    	if gppi_marker_is_complete_or_inflight "$run_marker"; then
 	          n_skipped=$((n_skipped + 1))
 	          continue
 	    fi
+		if [ -f "$run_marker" ]; then
+			echo ">> ${subj_id} run-${i_run} ${analysis}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
+		fi
 		if [ ! -f "$fsf_file" ] ; then
 			echo "SKIP ${subj_id} run-${i_run} ${analysis}: missing FSF ${fsf_file}" >&2
 			n_skipped=$((n_skipped + 1))

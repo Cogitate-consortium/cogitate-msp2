@@ -23,6 +23,8 @@ echo "$FSLDIR"
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_1st_level"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 JOB_TEMPLATE="${GPPI_CODE_ROOT}/job_templates/PPI_1st_lvl.sh"
 
 if [ ! -f "$SUBJECT_CSV" ]; then
@@ -97,10 +99,13 @@ for subj in "${SUBJECTS[@]}" ; do
 		fsf_file="${fsf_dir}/${subj}_ses-V2_task-Replay_run-${i_run}_analysis-1stGLM_${analysis}-MNI152NLin2009cAsym.fsf"
 		feat_log="${job_dir}/feat_${subj_id}_run-${i_run}_Replay_${analysis}.log"
 
-    	if [ -f "$run_marker" ] ; then
+    	if gppi_marker_is_complete_or_inflight "$run_marker"; then
 			n_subj_skipped=$((n_subj_skipped + 1))
 			n_skipped=$((n_skipped + 1))
 			continue
+		fi
+		if [ -f "$run_marker" ]; then
+			echo ">> ${subj_id} run-${i_run} ${analysis}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
 		fi
 		if [ ! -f "$fsf_file" ] ; then
 			echo "SKIP ${subj_id} run-${i_run} ${analysis}: missing FSF ${fsf_file}" >&2

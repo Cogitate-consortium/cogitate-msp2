@@ -4,7 +4,9 @@
 # Removes previous FEAT trees, generated FSFs, job markers (except 02 by default),
 # 3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps.
 # Does **not** delete seed masks, Replay seed timecourses, or Hit EV files
-# unless you pass --with-timecourses (Replay timecourse txt + 02 job markers only).
+# unless you pass --with-timecourses (Replay timecourse txt + this pipeline's
+# 02 job markers, plus official AT-seen-no-go 02 markers — those pipelines share
+# derivatives/gppi_timecourse).
 # Use --with-timecourses after the dummy-volume trim in 02: old untrimmed
 # timecourses are 3 rows too long and must be regenerated.
 #
@@ -23,6 +25,7 @@ source "${_CODE_ROOT}/demo_paths.sh"
 set -euo pipefail
 
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
+NOGO_TC_JOBS="${CODE_PATH}/gPPI_code/AT-seen-no-go/job_files/make_timecourse_files"
 FSLFEAT_GPPI="${BIDS_ROOT}/derivatives/fslFeat/gPPI_AT-seen-go"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files"
@@ -42,8 +45,8 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
 
   (default)           print what would be deleted
   --execute           actually delete
-  --with-timecourses  also remove Replay FFA/LOC seed timecourses and 02 job markers
-                      (required after the dummy-volume trim in 02)
+  --with-timecourses  also remove Replay FFA/LOC seed timecourses and 02 job
+                      markers (this pipeline and AT-seen-no-go; shared txt files)
   -h, --help          this message
 
 Kept by default: gppi_seeds/, Replay timecourses (02), HitFace/HitObject EV files.
@@ -75,15 +78,16 @@ _assert_safe() {
     local path="$1"
     local bids="${BIDS_ROOT%/}"
     local code="${GPPI_CODE_ROOT%/}"
+    local code_root="${CODE_PATH%/}"
     case "$path" in
-        "$bids"|"$bids"/*|"$code"|"$code"/*) ;;
+        "$bids"|"$bids"/*|"$code"|"$code"/*|"$code_root"|"$code_root"/*) ;;
         *)
             echo "ERROR: refusing to touch path outside BIDS_ROOT/pipeline: ${path}" >&2
             exit 1
             ;;
     esac
     case "$path" in
-        "$bids"|"$code"|"$bids/derivatives"|"$bids/derivatives/fslFeat")
+        "$bids"|"$code"|"$code_root"|"$bids/derivatives"|"$bids/derivatives/fslFeat"|"$code_root/gPPI_code")
             echo "ERROR: refusing to delete root path: ${path}" >&2
             exit 1
             ;;
@@ -127,6 +131,9 @@ _collect_targets() {
         while IFS= read -r p; do
             TARGETS+=("$p")
         done < <(find "$TIMECOURSE_ROOT" -type f -name 'sub-*_ses-V2_task-Replay_run-*_timecourse_*.txt')
+        if [ -d "$NOGO_TC_JOBS" ]; then
+            TARGETS+=("$NOGO_TC_JOBS")
+        fi
     fi
 }
 
@@ -151,7 +158,7 @@ else
     echo "mode=DRY-RUN (pass --execute to delete)"
 fi
 if [ "$WITH_TIMECOURSES" -eq 1 ]; then
-    echo "timecourses=WILL REMOVE Replay seed txt + 02 job markers"
+    echo "timecourses=WILL REMOVE Replay seed txt + AT-seen-go and AT-seen-no-go 02 markers"
 else
     echo "timecourses=keep (pass --with-timecourses to also reset 02)"
 fi

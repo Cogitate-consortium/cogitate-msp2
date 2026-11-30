@@ -647,7 +647,8 @@ def write_report(
             included_subs = [s for s, _ in section.included]
             for subj, reason, path in section.excluded:
                 code = subj.replace("sub-", "", 1)
-                excluded_map[code] = (reason, path)
+                if code not in excluded_map:
+                    excluded_map[code] = (reason, path)
             for subj, _ in section.included:
                 code = subj.replace("sub-", "", 1)
                 excluded_map.pop(code, None)

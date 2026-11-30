@@ -23,6 +23,8 @@ GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/AT-seen-go"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_2nd_level"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/PPI_2nd_lvl.sh"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 MAX_RUNS=4
 RUNS_REPORT="${JOB_FILES_ROOT}/included_runs_report.txt"
@@ -202,8 +204,9 @@ append_submission_status() {
     local subj="$2"
     local status="$3"
     {
-        echo "## submission_update analysis=${analysis}\tsubject=sub-${subj}\tsubmission_status=${status}"
-        echo ""
+        printf '## submission_update analysis=%s\tsubject=sub-%s\tsubmission_status=%s\n' \
+            "$analysis" "$subj" "$status"
+        printf '\n'
     } >> "$RUNS_REPORT"
 }
 
@@ -212,12 +215,66 @@ append_run_report_status() {
     local subj="$2"
     local status="$3"
     {
-        echo "## analysis=${analysis}\tsubject=sub-${subj}\tstatus=${status}"
-        echo "included_run_ids="
-        echo "excluded_run_ids="
-        echo "n_included=0"
-        echo "n_excluded="
-        echo ""
+        printf '## analysis=%s\tsubject=sub-%s\tstatus=%s\n' "$analysis" "$subj" "$status"
+        printf 'included_run_ids=\n'
+        printf 'excluded_run_ids=\n'
+        printf 'n_included=0\n'
+        printf 'n_excluded=\n'
+        printf '\n'
+    } >> "$RUNS_REPORT"
+}
+
+# Rebuild a 07 report section from the .run marker so re-invokes keep submitted run ids.
+append_run_report_from_marker() {
+    local analysis="$1"
+    local subj="$2"
+    local marker="$3"
+    local status="$4"
+    local subj_id="sub-${subj}"
+    local feat_suffix="analysis-1stGLM_${analysis}-MNI152NLin2009cAsym"
+    local included_list n_inc=0
+    local -a inc_runs=()
+    local -a exc_ids=()
+    local run path
+
+    included_list="$(grep -E '^included_runs=' "$marker" 2>/dev/null | tail -n 1 | sed 's/^included_runs=//')"
+    if [ -n "$included_list" ]; then
+        IFS=',' read -ra inc_runs <<< "$included_list"
+        n_inc=${#inc_runs[@]}
+    fi
+    for run in $(seq 1 "$MAX_RUNS"); do
+        local found=0 r
+        for r in "${inc_runs[@]}"; do
+            if [ "$r" = "$run" ]; then
+                found=1
+                break
+            fi
+        done
+        if [ "$found" -eq 0 ]; then
+            exc_ids+=("$run")
+        fi
+    done
+
+    {
+        printf '## analysis=%s\tsubject=%s\tstatus=%s\n' "$analysis" "$subj_id" "$status"
+        printf 'included_run_ids=%s\n' "$included_list"
+        printf 'excluded_run_ids=%s\n' "$(IFS=','; echo "${exc_ids[*]}")"
+        printf 'n_included=%s\n' "$n_inc"
+        printf 'n_excluded=%s\n' "${#exc_ids[@]}"
+        printf 'patched_fsf=\n'
+        printf '\n'
+        printf '# Included runs\n'
+        for run in "${inc_runs[@]}"; do
+            path="${FSLFEAT_ROOT}/gPPI_AT-seen-go/${subj_id}/${subj_id}_ses-V2_task-Replay_run-${run}_${feat_suffix}.feat"
+            printf 'run-%s\t%s\n' "$run" "$path"
+        done
+        printf '\n'
+        printf '# Excluded runs\n'
+        for run in "${exc_ids[@]}"; do
+            path="${FSLFEAT_ROOT}/gPPI_AT-seen-go/${subj_id}/${subj_id}_ses-V2_task-Replay_run-${run}_${feat_suffix}.feat"
+            printf 'run-%s\tnot in submitted 2nd-level set (from marker)\t%s\n' "$run" "$path"
+        done
+        printf '\n'
     } >> "$RUNS_REPORT"
 }
 
@@ -255,11 +312,14 @@ for subj in "${SUBJECTS[@]}"; do
         feat_log="${job_dir}/feat_${subj_id}_2nd_Replay_${analysis}.log"
         slurm_out="${job_dir}/slurm_${subj_id}_2nd_Replay_${analysis}_%j.out"
 
-        if [ -f "$run_marker" ]; then
+        if gppi_marker_is_complete_or_inflight "$run_marker"; then
             n_skipped=1
-            append_run_report_status "$analysis" "$subj" "skipped_marker_exists"
+            append_run_report_from_marker "$analysis" "$subj" "$run_marker" "skipped_marker_exists"
             echo ">> ${subj_id} ${analysis}: submitted=0 skipped=1 preflight_failed=0 sbatch_failed=0"
             continue
+        fi
+        if [ -f "$run_marker" ]; then
+            echo ">> ${subj_id} ${analysis}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
         fi
 
         if [ ! -f "$base_fsf" ]; then

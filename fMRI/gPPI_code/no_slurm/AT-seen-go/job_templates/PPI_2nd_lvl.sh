@@ -48,7 +48,7 @@ done < <(grep -E '^set feat_files\(' "${FSF_FILE}" 2>/dev/null || true)
 
 set +e
 feat "${FSF_FILE}" 2>&1 | tee -a "${FEAT_LOG}"
-exit_feat=$?
+exit_feat=${PIPESTATUS[0]}
 set -e
 {
   echo ""

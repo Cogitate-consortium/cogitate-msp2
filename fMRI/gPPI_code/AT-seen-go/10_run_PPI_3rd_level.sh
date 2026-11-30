@@ -29,6 +29,8 @@ module load FSL 2>/dev/null || true
 
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/AT-seen-go"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files/group"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_3rd_level"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/PPI_3rd_lvl.sh"
@@ -139,11 +141,14 @@ for analysis in "${ANALYSES[@]}"; do
     feat_log="${job_dir}/feat_${job_label}_3rd.log"
     slurm_out="${job_dir}/slurm_${job_label}_3rd_%j.out"
 
-    if [ -f "$run_marker" ]; then
+    if gppi_marker_is_complete_or_inflight "$run_marker"; then
         echo ">> ${analysis} ${cope_tag}: skipped (marker exists)"
         record_3rd_submission "$analysis" "$cope_tag" "$fsf_file" "skipped_marker" >/dev/null
         n_skipped=$((n_skipped + 1))
         continue
+    fi
+    if [ -f "$run_marker" ]; then
+        echo ">> ${analysis} ${cope_tag}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
     fi
 
     _meta_tmp="$(mktemp)"

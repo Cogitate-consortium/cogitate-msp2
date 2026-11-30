@@ -5,7 +5,8 @@
 # Modified by Yamil Vidal (05/2026)
 # Local (no Slurm) per-run fslmeants jobs (see job_templates/make_timecourse_files.sh).
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
-# Re-run requires deleting 02 .run markers (00_reset_for_rerun.sh --with-timecourses).
+# TIMECOURSE_OK / in-flight markers are skipped; failed markers are retried.
+# Reset OK timecourses with 00_reset_for_rerun.sh --with-timecourses.
 #"""
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +19,8 @@ gppi_local_init || exit 1
 
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/make_timecourse_files"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 JOB_TEMPLATE="${GPPI_CODE_ROOT}/job_templates/make_timecourse_files.sh"
 SEEDS_ROOT="${BIDS_ROOT}/derivatives/gppi_seeds"
 TIMECOURSE_ROOT="${BIDS_ROOT}/derivatives/gppi_timecourse"
@@ -99,10 +102,13 @@ for subj in "${SUBJECTS[@]}"; do
         job_script="${job_dir}/local_${subj_id}_run-${i_run}_timecourse.sh"
         job_log="${job_dir}/timecourse_${subj_id}_run-${i_run}.log"
 
-        if [ -f "$run_marker" ]; then
+        if gppi_marker_is_complete_or_inflight "$run_marker"; then
             echo " > Skipping, marker exists: $run_marker"
             n_skipped=$((n_skipped + 1))
             continue
+        fi
+        if [ -f "$run_marker" ]; then
+            echo " > Retrying (status=$(gppi_marker_last_status "$run_marker")): $run_marker"
         fi
 
         cat > "$run_marker" <<EOF

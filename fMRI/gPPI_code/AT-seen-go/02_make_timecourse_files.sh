@@ -7,7 +7,8 @@
 
 # Submits per-run fslmeants jobs via Slurm (see slurm_templates/make_timecourse_files.sh).
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
-# Re-run requires deleting 02 .run markers (00_reset_for_rerun.sh --with-timecourses).
+# TIMECOURSE_OK / in-flight markers are skipped; failed markers are retried.
+# Reset OK timecourses with 00_reset_for_rerun.sh --with-timecourses.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"
@@ -16,6 +17,8 @@ source "${_CODE_ROOT}/demo_paths.sh"
 
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/AT-seen-go"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/make_timecourse_files"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/make_timecourse_files.sh"
 SEEDS_ROOT="${BIDS_ROOT}/derivatives/gppi_seeds"
 TIMECOURSE_ROOT="${BIDS_ROOT}/derivatives/gppi_timecourse"
@@ -92,7 +95,12 @@ for subj in "${SUBJECTS[@]}"; do
         job_log="${job_dir}/timecourse_${subj_id}_run-${i_run}.log"
         slurm_out="${job_dir}/slurm_${subj_id}_run-${i_run}_timecourse_%j.out"
 
-        if [ ! -f "$run_marker" ]; then
+        if gppi_marker_is_complete_or_inflight "$run_marker"; then
+            echo " > Skipping, marker exists: $run_marker"
+        else
+            if [ -f "$run_marker" ]; then
+                echo " > Retrying (status=$(gppi_marker_last_status "$run_marker")): $run_marker"
+            fi
             cat > "$run_marker" <<EOF
 # gPPI seed timecourses — marker / submission + job summary
 status=SUBMITTED
@@ -142,8 +150,6 @@ EOF
                     echo "${job_out}"
                 } >> "$run_marker"
             fi
-        else
-            echo " > Skipping, marker exists: $run_marker"
         fi
     done
 done

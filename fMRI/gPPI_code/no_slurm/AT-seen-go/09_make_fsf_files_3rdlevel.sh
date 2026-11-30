@@ -179,25 +179,23 @@ def inner_cope_status(cope_feat: Path):
 def find_second_level_cope_feat(sub_code: str, analysis: str, cope: int):
     subj_id = f"sub-{sub_code}"
     parent_stem = f"{subj_id}_ses-V2_task-Replay_analysis-2ndGLM_{analysis}-MNI152NLin2009cAsym"
-    excluded = []
+    missing = []
     for ext in (".gfeat", ".feat"):
         parent = feat_root / "gPPI_AT-seen-go" / subj_id / f"{parent_stem}{ext}"
         cope_feat = parent / f"cope{cope}.feat"
         if not parent.is_dir():
-            excluded.append((subj_id, f"missing 2nd-level dir ({ext})", str(parent)))
+            missing.append((subj_id, f"missing 2nd-level dir ({ext})", str(parent)))
             continue
+        # Parent exists: do not fall through to the other extension.
         if not report_ok(parent):
-            excluded.append((subj_id, f"bad/missing report.html ({ext})", str(parent)))
-            continue
+            return None, None, [(subj_id, f"bad/missing report.html ({ext})", str(parent))]
         if not cope_feat.is_dir():
-            excluded.append((subj_id, f"missing cope{cope}.feat ({ext})", str(cope_feat)))
-            continue
+            return None, None, [(subj_id, f"missing cope{cope}.feat ({ext})", str(cope_feat))]
         ok, reason = inner_cope_status(Path(cope_feat))
         if not ok:
-            excluded.append((subj_id, reason, str(cope_feat)))
-            continue
-        return str(cope_feat), str(parent), excluded
-    return None, None, excluded
+            return None, None, [(subj_id, reason, str(cope_feat))]
+        return str(cope_feat), str(parent), []
+    return None, None, missing
 
 
 def format_feat_file_line(idx: int, path: str) -> str:

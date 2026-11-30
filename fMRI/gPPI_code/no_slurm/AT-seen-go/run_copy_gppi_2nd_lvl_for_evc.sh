@@ -15,7 +15,7 @@ set -euo pipefail
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
 FILTER_COL="${FILTER_COL:-SYNCHRONY_min_seen}"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
-DEST_DIR="${GPPI_2ND_LVL_DEST:-${BIDS_ROOT}/derivatives/gppi/2nd_lvl}"
+DEST_DIR="${GPPI_2ND_LVL_DEST:-${BIDS_ROOT}/derivatives/gppi/AT-seen-go/2nd_lvl}"
 
 export PYTHONPATH="${GPPI_CODE_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
