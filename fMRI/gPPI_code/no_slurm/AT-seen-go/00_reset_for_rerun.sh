@@ -14,8 +14,16 @@
 #
 # Usage:
 #   bash 00_reset_for_rerun.sh
+#     Dry-run: print the FEAT trees, generated FSFs, job markers (not 02),
+#     3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps
+#     that would be removed. Does not delete anything.
 #   bash 00_reset_for_rerun.sh --execute
+#     Same paths as the dry-run, actually deleted. Seed masks, Replay
+#     timecourses, and Hit EV files stay.
 #   bash 00_reset_for_rerun.sh --with-timecourses --execute
+#     Also delete Replay FFA/LOC seed timecourse txt files and 02 job markers
+#     (this pipeline and official AT-seen-no-go; they share
+#     derivatives/gppi_timecourse). Then re-run 02 before 03.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"
