@@ -655,13 +655,13 @@ def write_report(
         else:
             lines.append(
                 f"## analysis={analysis}\tcope={cope_tag}\t"
-                "WARNING=no section in 08 inclusion report"
+                "WARNING=no section in 09 inclusion report"
             )
 
         for code in candidates:
             if code not in included_subs and code not in excluded_map:
                 excluded_map[code] = (
-                    "not listed in 08 inclusion report (filtered out or not processed)",
+                    "not listed in 09 inclusion report (filtered out or not processed)",
                     "",
                 )
 

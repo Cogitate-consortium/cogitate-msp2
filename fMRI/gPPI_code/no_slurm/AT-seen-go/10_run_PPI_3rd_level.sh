@@ -121,14 +121,14 @@ for analysis in "${ANALYSES[@]}"; do
     job_label="${analysis}_${cope_tag}"
 
     if [ ${#fsf_matches[@]} -eq 0 ]; then
-        echo "WARN: no FSF for ${analysis} ${cope_tag}; skipping (0 subjects in 08?)" >&2
+        echo "WARN: no FSF for ${analysis} ${cope_tag}; skipping (0 subjects in 09?)" >&2
         echo "      expected: ${fsf_glob}" >&2
         record_3rd_submission "$analysis" "$cope_tag" "" "no_fsf" >/dev/null
         n_missing_fsf=$((n_missing_fsf + 1))
         continue
     fi
     if [ ${#fsf_matches[@]} -gt 1 ]; then
-        echo "WARN: multiple FSFs for ${analysis} ${cope_tag}; skipping (re-run 08):" >&2
+        echo "WARN: multiple FSFs for ${analysis} ${cope_tag}; skipping (re-run 09):" >&2
         printf '      %s\n' "${fsf_matches[@]}" >&2
         record_3rd_submission "$analysis" "$cope_tag" "" "multiple_fsf" >/dev/null
         n_missing_fsf=$((n_missing_fsf + 1))
@@ -207,7 +207,7 @@ echo ">> 3rd-level summary: queued=${n_queued} skipped=${n_skipped} missing_fsf=
 echo ">> 2nd-level inspect report: ${REPORT_3RD_DIR}/inspect_2nd_level_report.txt"
 echo ">> submission inclusion report: ${SUBMISSION_REPORT}"
 if [ -f "$INCLUSION_REPORT" ]; then
-    echo ">> 08 inclusion report (source): ${INCLUSION_REPORT}"
+    echo ">> 09 inclusion report (source): ${INCLUSION_REPORT}"
 fi
 
 if [ -f "$MAKE_INCLUSION_REPORT" ]; then
