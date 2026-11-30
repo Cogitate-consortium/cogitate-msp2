@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author: Yamil Vidal
-# Mean 2nd-level Replay AT-seen-go GPPI (FFA seed → cope3, LOC seed → cope4) inside EVC ROI masks.
+# Mean 2nd-level Replay AT-seen-go GPPI (both seeds → cope4 = ppi_pref_gt_nonpref) inside EVC ROI masks.
 # Writes one table from inner stats/cope1 and one from stats/zstat1 per subject.
 #
 # Usage: bash 11_average_gppi_in_evc.sh
@@ -16,11 +16,15 @@ module load FSL 2>/dev/null || true
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 EVC_ROIS_ROOT="${BIDS_ROOT}/derivatives/evc_rois"
+# shellcheck source=gppi_3rd_level.sh
+source "${GPPI_CODE_ROOT}/gppi_3rd_level.sh"
+FFA_COPE="$(gppi_3rd_cope_for PPI_FFA)"
+LOC_COPE="$(gppi_3rd_cope_for PPI_LOC)"
 
 analysis="SYNCHRONY_min_seen"
 SUBJECT_CSV_COLUMN="${SUBJECT_CSV_COLUMN:-${analysis}}"
 
-# shellcheck source=../../../EVC/evc_config.sh
+# shellcheck source=../../EVC/evc_config.sh
 source "${_CODE_ROOT}/EVC/evc_config.sh"
 
 if ! evc_load_subjects; then
@@ -29,7 +33,7 @@ fi
 
 echo "Total number of participants: ${#SUBJECTS[@]} (${EVC_SUBJECT_FILTER_DESC})"
 
-# Resolve 2nd-level stat map (cope3 = ppi_FFA, cope4 = ppi_LOC); try .feat then .gfeat.
+# Resolve 2nd-level stat map (cope4 = ppi_pref_gt_nonpref); try .feat then .gfeat.
 # stat_name: cope1 or zstat1 inside copeN.feat/stats/
 gppi_2nd_stat() {
     local sub_code="$1"
@@ -74,13 +78,13 @@ write_evc_table() {
             continue
         fi
 
-        if ! ffa_nii=$(gppi_2nd_stat "$sub_code" "PPI_FFA" 3 "$stat_name"); then
-            echo "Skip ${sub_code} (${stat_label}): missing FFA 2nd-level GPPI (cope3/${stat_name})" >&2
+        if ! ffa_nii=$(gppi_2nd_stat "$sub_code" "PPI_FFA" "$FFA_COPE" "$stat_name"); then
+            echo "Skip ${sub_code} (${stat_label}): missing FFA 2nd-level GPPI (cope${FFA_COPE}/${stat_name})" >&2
             n_skipped=$((n_skipped + 1))
             continue
         fi
-        if ! loc_nii=$(gppi_2nd_stat "$sub_code" "PPI_LOC" 4 "$stat_name"); then
-            echo "Skip ${sub_code} (${stat_label}): missing LOC 2nd-level GPPI (cope4/${stat_name})" >&2
+        if ! loc_nii=$(gppi_2nd_stat "$sub_code" "PPI_LOC" "$LOC_COPE" "$stat_name"); then
+            echo "Skip ${sub_code} (${stat_label}): missing LOC 2nd-level GPPI (cope${LOC_COPE}/${stat_name})" >&2
             n_skipped=$((n_skipped + 1))
             continue
         fi

@@ -130,6 +130,12 @@ for run in range(1, max_runs + 1):
     if reason is None and not (feat_path / "reg" / "example_func2standard.mat").is_file():
         reason = "missing identity reg (example_func2standard.mat)"
     if reason is None:
+        for cope_i in (1, 2, 3, 4):
+            cope_nii = feat_path / "stats" / f"cope{cope_i}.nii.gz"
+            if not cope_nii.is_file():
+                reason = f"missing stats/cope{cope_i}.nii.gz"
+                break
+    if reason is None:
         included.append((run, str(feat_path)))
     else:
         excluded.append((run, reason, str(feat_path)))

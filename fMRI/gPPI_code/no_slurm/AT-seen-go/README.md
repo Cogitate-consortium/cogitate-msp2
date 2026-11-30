@@ -2,11 +2,18 @@
 
 Local copy of `gPPI_code/AT-seen-go/` for hosts **without Slurm**. Gitignored; do not commit.
 
-Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline. FEAT maps still go to:
+Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL gPPI: HitFace / HitObject / seed / two PPI EVs; group cope 4). 3rd-level tests both tails as one-sided contrasts at the same z ≥ 3.1 / cluster *p* < 0.05 (`thresh_zstat1` positive, `thresh_zstat2` negative). FEAT maps still go to:
 
 `{BIDS_ROOT}/derivatives/fslFeat/gPPI_AT-seen-go/`
 
 `fsf_files/` and `job_files/` stay in **this** folder.
+
+After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses (02) can be reused. Re-run 01 then 03–11:
+
+```bash
+bash 00_reset_for_rerun.sh            # dry-run
+bash 00_reset_for_rerun.sh --execute
+```
 
 ## Setup
 
@@ -25,6 +32,7 @@ Delete a job’s `.run` marker under `job_files/` to retry that step.
 ```bash
 cd "${CODE_PATH}/gPPI_code/no_slurm/AT-seen-go"
 
+bash 00_reset_for_rerun.sh            # optional; dry-run unless --execute
 bash 01_create_ev_files.sh
 bash 02_make_timecourse_files.sh
 bash 03_make_fsf_files.sh

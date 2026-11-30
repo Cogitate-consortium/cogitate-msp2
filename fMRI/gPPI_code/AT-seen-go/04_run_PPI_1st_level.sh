@@ -89,7 +89,15 @@ for subj in "${SUBJECTS[@]}" ; do
 		feat_log="${job_dir}/feat_${subj_id}_run-${i_run}_Replay_${analysis}.log"
 		slurm_out="${job_dir}/slurm_${subj_id}_run-${i_run}_Replay_${analysis}_%j.out"
 
-    	if [ ! -f "$run_marker" ] ; then
+    	if [ -f "$run_marker" ] ; then
+	          n_skipped=$((n_skipped + 1))
+	          continue
+	    fi
+		if [ ! -f "$fsf_file" ] ; then
+			echo "SKIP ${subj_id} run-${i_run} ${analysis}: missing FSF ${fsf_file}" >&2
+			n_skipped=$((n_skipped + 1))
+			continue
+		fi
 
 			cat > "$run_marker" <<EOF
 # gPPI 1st-level FEAT — marker / submission + job summary
@@ -137,10 +145,6 @@ EOF
 				} >> "$run_marker"
 				n_submitted=$((n_submitted + 1))
 			fi
-
-	    else
-	          n_skipped=$((n_skipped + 1))
-	    fi
 	done
 	done
 	echo ">> ${subj_id}: submitted=${n_submitted} skipped=${n_skipped} sbatch_failed=${n_sbatch_failed}"

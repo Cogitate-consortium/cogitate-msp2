@@ -39,7 +39,7 @@ MAKE_INCLUSION_REPORT="${GPPI_CODE_ROOT}/make_3rd_level_inclusion_report.sh"
 INSPECT_PY="${GPPI_CODE_ROOT}/inspect_2nd_level_for_3rd.py"
 REPORT_3RD_DIR="${GPPI_CODE_ROOT}/3rd level report"
 
-export PYTHONPATH="${GPPI_CODE_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${GPPI_CODE_ROOT}:${CODE_PATH}/glm${PYTHONPATH:+:${PYTHONPATH}}"
 
 # shellcheck source=gppi_3rd_level.sh
 source "${GPPI_CODE_ROOT}/gppi_3rd_level.sh"

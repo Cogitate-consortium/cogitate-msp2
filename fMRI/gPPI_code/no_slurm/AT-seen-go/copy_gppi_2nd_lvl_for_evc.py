@@ -3,7 +3,7 @@
 Copy 2nd-level gPPI stat maps needed for EVC ROI tables (cope + zstat).
 
 Per subject (SYNCHRONY_min_seen by default), copies inner stats from:
-  PPI_FFA → cope3.feat/stats/cope1.nii.gz, zstat1.nii.gz
+  PPI_FFA → cope4.feat/stats/cope1.nii.gz, zstat1.nii.gz
   PPI_LOC → cope4.feat/stats/cope1.nii.gz, zstat1.nii.gz
 
 Default destination:

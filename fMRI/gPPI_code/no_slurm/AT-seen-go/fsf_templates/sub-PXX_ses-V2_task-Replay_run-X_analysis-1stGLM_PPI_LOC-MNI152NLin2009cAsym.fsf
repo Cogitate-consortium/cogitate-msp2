@@ -1,4 +1,3 @@
-
 # FEAT version number
 set fmri(version) 6.00
 
@@ -95,11 +94,6 @@ set fmri(unwarp_dir) y-
 
 # Slice timing correction
 # 0 : None
-# 1 : Regular up (0, 1, 2, 3, ...)
-# 2 : Regular down
-# 3 : Use slice order file
-# 4 : Use slice timings file
-# 5 : Interleaved (0, 2, 4 ... 1, 3, 5 ... )
 set fmri(st) 0
 
 # Slice timings file
@@ -144,9 +138,6 @@ set fmri(robust_yn) 0
 
 # Higher-level modelling
 # 3 : Fixed effects
-# 0 : Mixed Effects: Simple OLS
-# 2 : Mixed Effects: FLAME 1
-# 1 : Mixed Effects: FLAME 1+2
 set fmri(mixed_yn) 3
 
 # Higher-level permutations
@@ -188,27 +179,14 @@ set fmri(prob_thresh) 0.05
 set fmri(z_thresh) 3.1
 
 # Z min/max for colour rendering
-# 0 : Use actual Z min/max
-# 1 : Use preset Z min/max
 set fmri(zdisplay) 0
-
-# Z min in colour rendering
 set fmri(zmin) 2
-
-# Z max in colour rendering
 set fmri(zmax) 8
 
 # Colour rendering type
-# 0 : Solid blobs
-# 1 : Transparent blobs
 set fmri(rendertype) 1
 
 # Background image for higher-level stats overlays
-# 1 : Mean highres
-# 2 : First highres
-# 3 : Mean functional
-# 4 : First functional
-# 5 : Standard space template
 set fmri(bgimage) 1
 
 # Create time series plots
@@ -216,26 +194,12 @@ set fmri(tsplot_yn) 1
 
 # Registration to initial structural
 set fmri(reginitial_highres_yn) 0
-
-# Search space for registration to initial structural
-# 0   : No search
-# 90  : Normal search
-# 180 : Full search
 set fmri(reginitial_highres_search) 90
-
-# Degrees of Freedom for registration to initial structural
 set fmri(reginitial_highres_dof) 3
 
 # Registration to main structural
 set fmri(reghighres_yn) 0
-
-# Search space for registration to main structural
-# 0   : No search
-# 90  : Normal search
-# 180 : Full search
 set fmri(reghighres_search) 90
-
-# Degrees of Freedom for registration to main structural
 set fmri(reghighres_dof) BBR
 
 # Registration to standard image?
@@ -248,26 +212,16 @@ set fmri(alternateReference_yn) 0
 set fmri(regstandard) "/hpc/shared/EasyBuild/apps/FSL/6.0.2-foss-2019a-Python-3.7.2/fsl/data/standard/MNI152_T1_2mm_brain"
 
 # Search space for registration to standard space
-# 0   : No search
-# 90  : Normal search
-# 180 : Full search
 set fmri(regstandard_search) 90
-
-# Degrees of Freedom for registration to standard space
 set fmri(regstandard_dof) 6
-
-# Do nonlinear registration from structural to standard space?
 set fmri(regstandard_nonlinear_yn) 0
-
-# Control nonlinear warp field resolution
-set fmri(regstandard_nonlinear_warpres) 10 
+set fmri(regstandard_nonlinear_warpres) 10
 
 # High pass filter cutoff
 set fmri(paradigm_hp) 128
 
 # Total voxels
-set fmri(totalVoxels) 257430240
-
+set fmri(totalVoxels) 253139736
 
 # Number of lower-level copes feeding into higher-level analysis
 set fmri(ncopeinputs) 0
@@ -282,7 +236,7 @@ set fmri(confoundevs) 1
 set confoundev_files(1) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/regressoreventfiles/sub-PXX/ses-V2/confound_event_files/sub-PXX_ses-V2_task-Replay_run-X_confounds.txt"
 
 # EV 1 title
-set fmri(evtitle1) "Object_pref"
+set fmri(evtitle1) "HitFace"
 
 # Basic waveform shape (EV 1)
 # 0 : Square
@@ -314,7 +268,7 @@ set fmri(tempfilt_yn1) 1
 set fmri(deriv_yn1) 0
 
 # Custom EV file (EV 1)
-set fmri(custom1) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/regressoreventfiles/sub-PXX/ses-V2/sub-PXX_ses-V2_task-Replay_run-X_prefer_Object.txt"
+set fmri(custom1) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/regressoreventfiles/sub-PXX/ses-V2/sub-PXX_ses-V2_task-Replay_run-X_HitFace.txt"
 
 # Orthogonalise EV 1 wrt EV 0
 set fmri(ortho1.0) 0
@@ -348,8 +302,9 @@ set fmri(ortho1.13) 0
 set fmri(ortho1.14) 0
 # Orthogonalise EV 1 wrt EV 15
 set fmri(ortho1.15) 0
+
 # EV 2 title
-set fmri(evtitle2) "FFA_ts"
+set fmri(evtitle2) "HitObject"
 
 # Basic waveform shape (EV 2)
 # 0 : Square
@@ -358,7 +313,7 @@ set fmri(evtitle2) "FFA_ts"
 # 3 : Custom (3 column format)
 # 4 : Interaction
 # 10 : Empty (all zeros)
-set fmri(shape2) 2
+set fmri(shape2) 3
 
 # Convolution (EV 2)
 # 0 : None
@@ -369,19 +324,19 @@ set fmri(shape2) 2
 # 5 : Sine basis functions
 # 6 : FIR basis functions
 # 8 : Alternate Double-Gamma
-set fmri(convolve2) 0
+set fmri(convolve2) 3
 
 # Convolve phase (EV 2)
 set fmri(convolve_phase2) 0
 
 # Apply temporal filtering (EV 2)
-set fmri(tempfilt_yn2) 0
+set fmri(tempfilt_yn2) 1
 
 # Add temporal derivative (EV 2)
 set fmri(deriv_yn2) 0
 
 # Custom EV file (EV 2)
-set fmri(custom2) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/gppi_timecourse/sub-PXX/sub-PXX_ses-V2_task-Replay_run-X_timecourse_FFA.txt"
+set fmri(custom2) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/regressoreventfiles/sub-PXX/ses-V2/sub-PXX_ses-V2_task-Replay_run-X_HitObject.txt"
 
 # Orthogonalise EV 2 wrt EV 0
 set fmri(ortho2.0) 0
@@ -415,8 +370,9 @@ set fmri(ortho2.13) 0
 set fmri(ortho2.14) 0
 # Orthogonalise EV 2 wrt EV 15
 set fmri(ortho2.15) 0
+
 # EV 3 title
-set fmri(evtitle3) "ppi_FFA"
+set fmri(evtitle3) "LOC_ts"
 
 # Basic waveform shape (EV 3)
 # 0 : Square
@@ -425,36 +381,25 @@ set fmri(evtitle3) "ppi_FFA"
 # 3 : Custom (3 column format)
 # 4 : Interaction
 # 10 : Empty (all zeros)
-set fmri(shape3) 4
+set fmri(shape3) 2
 
 # Convolution (EV 3)
 # 0 : None
-# 1 : Gaussian
-# 2 : Gamma
 # 3 : Double-Gamma HRF
-# 4 : Gamma basis functions
-# 5 : Sine basis functions
-# 6 : FIR basis functions
-# 8 : Alternate Double-Gamma
 set fmri(convolve3) 0
 
 # Convolve phase (EV 3)
 set fmri(convolve_phase3) 0
 
-# Apply temporal filtering (EV 3)
-set fmri(tempfilt_yn3) 0
+# Apply temporal filtering (EV 3) — match data high-pass (128 s)
+set fmri(tempfilt_yn3) 1
 
 # Add temporal derivative (EV 3)
 set fmri(deriv_yn3) 0
 
-# Interactions (EV 3 with EV 1)
-set fmri(interactions3.1) 1
-# Demean before using in interactions (EV 3 with EV 1)
-set fmri(interactionsd3.1) 1
-# Interactions (EV 3 with EV 2)
-set fmri(interactions3.2) 1
-# Demean before using in interactions (EV 3 with EV 2)
-set fmri(interactionsd3.2) 2
+# Custom EV file (EV 3)
+set fmri(custom3) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/gppi_timecourse/sub-PXX/sub-PXX_ses-V2_task-Replay_run-X_timecourse_LOC.txt"
+
 # Orthogonalise EV 3 wrt EV 0
 set fmri(ortho3.0) 0
 # Orthogonalise EV 3 wrt EV 1
@@ -487,8 +432,9 @@ set fmri(ortho3.13) 0
 set fmri(ortho3.14) 0
 # Orthogonalise EV 3 wrt EV 15
 set fmri(ortho3.15) 0
+
 # EV 4 title
-set fmri(evtitle4) "LOC_ts"
+set fmri(evtitle4) "ppi_HitFace"
 
 # Basic waveform shape (EV 4)
 # 0 : Square
@@ -497,30 +443,28 @@ set fmri(evtitle4) "LOC_ts"
 # 3 : Custom (3 column format)
 # 4 : Interaction
 # 10 : Empty (all zeros)
-set fmri(shape4) 2
+set fmri(shape4) 4
 
 # Convolution (EV 4)
-# 0 : None
-# 1 : Gaussian
-# 2 : Gamma
-# 3 : Double-Gamma HRF
-# 4 : Gamma basis functions
-# 5 : Sine basis functions
-# 6 : FIR basis functions
-# 8 : Alternate Double-Gamma
 set fmri(convolve4) 0
 
 # Convolve phase (EV 4)
 set fmri(convolve_phase4) 0
 
-# Apply temporal filtering (EV 4)
+# Apply temporal filtering (EV 4) — product of already-filtered EVs
 set fmri(tempfilt_yn4) 0
 
 # Add temporal derivative (EV 4)
 set fmri(deriv_yn4) 0
 
-# Custom EV file (EV 4)
-set fmri(custom4) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/gppi_timecourse/sub-PXX/sub-PXX_ses-V2_task-Replay_run-X_timecourse_LOC.txt"
+# Interactions (EV 4 with EV 1) psychological
+set fmri(interactions4.1) 1
+# Demean before using in interactions (EV 4 with EV 1)
+set fmri(interactionsd4.1) 1
+# Interactions (EV 4 with EV 3) physiological
+set fmri(interactions4.3) 1
+# Demean before using in interactions (EV 4 with EV 3)
+set fmri(interactionsd4.3) 2
 
 # Orthogonalise EV 4 wrt EV 0
 set fmri(ortho4.0) 0
@@ -554,8 +498,9 @@ set fmri(ortho4.13) 0
 set fmri(ortho4.14) 0
 # Orthogonalise EV 4 wrt EV 15
 set fmri(ortho4.15) 0
+
 # EV 5 title
-set fmri(evtitle5) "ppi_LOC"
+set fmri(evtitle5) "ppi_HitObject"
 
 # Basic waveform shape (EV 5)
 # 0 : Square
@@ -567,41 +512,26 @@ set fmri(evtitle5) "ppi_LOC"
 set fmri(shape5) 4
 
 # Convolution (EV 5)
-# 0 : None
-# 1 : Gaussian
-# 2 : Gamma
-# 3 : Double-Gamma HRF
-# 4 : Gamma basis functions
-# 5 : Sine basis functions
-# 6 : FIR basis functions
-# 8 : Alternate Double-Gamma
 set fmri(convolve5) 0
 
 # Convolve phase (EV 5)
 set fmri(convolve_phase5) 0
 
-# Apply temporal filtering (EV 5)
+# Apply temporal filtering (EV 5) — product of already-filtered EVs
 set fmri(tempfilt_yn5) 0
 
 # Add temporal derivative (EV 5)
 set fmri(deriv_yn5) 0
 
-# Interactions (EV 5 with EV 1)
-set fmri(interactions5.1) 1
-# Demean before using in interactions (EV 5 with EV 1)
-set fmri(interactionsd5.1) 1
-# Interactions (EV 5 with EV 2)
-set fmri(interactions5.2) 0
+# Interactions (EV 5 with EV 2) psychological
+set fmri(interactions5.2) 1
 # Demean before using in interactions (EV 5 with EV 2)
-set fmri(interactionsd5.2) 0
-# Interactions (EV 5 with EV 3)
-set fmri(interactions5.3) 0
+set fmri(interactionsd5.2) 1
+# Interactions (EV 5 with EV 3) physiological
+set fmri(interactions5.3) 1
 # Demean before using in interactions (EV 5 with EV 3)
-set fmri(interactionsd5.3) 0
-# Interactions (EV 5 with EV 4)
-set fmri(interactions5.4) 1
-# Demean before using in interactions (EV 5 with EV 4)
-set fmri(interactionsd5.4) 2
+set fmri(interactionsd5.3) 2
+
 # Orthogonalise EV 5 wrt EV 0
 set fmri(ortho5.0) 0
 # Orthogonalise EV 5 wrt EV 1
@@ -634,6 +564,7 @@ set fmri(ortho5.13) 0
 set fmri(ortho5.14) 0
 # Orthogonalise EV 5 wrt EV 15
 set fmri(ortho5.15) 0
+
 # EV 6 title
 set fmri(evtitle6) "miss_object_left"
 
@@ -701,6 +632,7 @@ set fmri(ortho6.13) 0
 set fmri(ortho6.14) 0
 # Orthogonalise EV 6 wrt EV 15
 set fmri(ortho6.15) 0
+
 # EV 7 title
 set fmri(evtitle7) "miss_object_right"
 
@@ -768,6 +700,7 @@ set fmri(ortho7.13) 0
 set fmri(ortho7.14) 0
 # Orthogonalise EV 7 wrt EV 15
 set fmri(ortho7.15) 0
+
 # EV 8 title
 set fmri(evtitle8) "fa_none_left"
 
@@ -835,6 +768,7 @@ set fmri(ortho8.13) 0
 set fmri(ortho8.14) 0
 # Orthogonalise EV 8 wrt EV 15
 set fmri(ortho8.15) 0
+
 # EV 9 title
 set fmri(evtitle9) "fa_none_right"
 
@@ -902,6 +836,7 @@ set fmri(ortho9.13) 0
 set fmri(ortho9.14) 0
 # Orthogonalise EV 9 wrt EV 15
 set fmri(ortho9.15) 0
+
 # EV 10 title
 set fmri(evtitle10) "cr_face_left"
 
@@ -969,6 +904,7 @@ set fmri(ortho10.13) 0
 set fmri(ortho10.14) 0
 # Orthogonalise EV 10 wrt EV 15
 set fmri(ortho10.15) 0
+
 # EV 11 title
 set fmri(evtitle11) "cr_face_right"
 
@@ -1036,6 +972,7 @@ set fmri(ortho11.13) 0
 set fmri(ortho11.14) 0
 # Orthogonalise EV 11 wrt EV 15
 set fmri(ortho11.15) 0
+
 # EV 12 title
 set fmri(evtitle12) "cr_object_left"
 
@@ -1103,6 +1040,7 @@ set fmri(ortho12.13) 0
 set fmri(ortho12.14) 0
 # Orthogonalise EV 12 wrt EV 15
 set fmri(ortho12.15) 0
+
 # EV 13 title
 set fmri(evtitle13) "cr_object_right"
 
@@ -1170,6 +1108,7 @@ set fmri(ortho13.13) 0
 set fmri(ortho13.14) 0
 # Orthogonalise EV 13 wrt EV 15
 set fmri(ortho13.15) 0
+
 # EV 14 title
 set fmri(evtitle14) "miss_face_left"
 
@@ -1237,6 +1176,7 @@ set fmri(ortho14.13) 0
 set fmri(ortho14.14) 0
 # Orthogonalise EV 14 wrt EV 15
 set fmri(ortho14.15) 0
+
 # EV 15 title
 set fmri(evtitle15) "miss_face_right"
 
@@ -1304,437 +1244,293 @@ set fmri(ortho15.13) 0
 set fmri(ortho15.14) 0
 # Orthogonalise EV 15 wrt EV 15
 set fmri(ortho15.15) 0
+
+# Contrast & F-tests mode
+# real : control real EVs
+# orig : control original EVs
+set fmri(con_mode_old) real
+set fmri(con_mode) real
+
 # Display images for contrast_real 1
 set fmri(conpic_real.1) 1
-
 # Title for contrast_real 1
-set fmri(conname_real.1) "LOC_ts"
-
+set fmri(conname_real.1) "seed"
 # Real contrast_real vector 1 element 1
-set fmri(con_real1.1) 0.0
-
+set fmri(con_real1.1) 0
 # Real contrast_real vector 1 element 2
-set fmri(con_real1.2) 0.0
-
+set fmri(con_real1.2) 0
 # Real contrast_real vector 1 element 3
-set fmri(con_real1.3) 0
-
-
+set fmri(con_real1.3) 1
 # Real contrast_real vector 1 element 4
-set fmri(con_real1.4) 1.0
-
+set fmri(con_real1.4) 0
 # Real contrast_real vector 1 element 5
 set fmri(con_real1.5) 0
-
-
-
 # Real contrast_real vector 1 element 6
 set fmri(con_real1.6) 0
-
 # Real contrast_real vector 1 element 7
 set fmri(con_real1.7) 0
-
 # Real contrast_real vector 1 element 8
 set fmri(con_real1.8) 0
-
 # Real contrast_real vector 1 element 9
 set fmri(con_real1.9) 0
-
 # Real contrast_real vector 1 element 10
 set fmri(con_real1.10) 0
-
 # Real contrast_real vector 1 element 11
 set fmri(con_real1.11) 0
-
 # Real contrast_real vector 1 element 12
 set fmri(con_real1.12) 0
-
 # Real contrast_real vector 1 element 13
-set fmri(con_real1.13) -0
-
+set fmri(con_real1.13) 0
 # Real contrast_real vector 1 element 14
 set fmri(con_real1.14) 0
-
 # Real contrast_real vector 1 element 15
 set fmri(con_real1.15) 0
 
 # Display images for contrast_real 2
 set fmri(conpic_real.2) 1
-
 # Title for contrast_real 2
-set fmri(conname_real.2) "FFA_ts"
-
+set fmri(conname_real.2) "ppi_HitFace"
 # Real contrast_real vector 2 element 1
 set fmri(con_real2.1) 0
-
 # Real contrast_real vector 2 element 2
-set fmri(con_real2.2) 1.0
-
+set fmri(con_real2.2) 0
 # Real contrast_real vector 2 element 3
-set fmri(con_real2.3) 0.0
-
-
+set fmri(con_real2.3) 0
 # Real contrast_real vector 2 element 4
-set fmri(con_real2.4) 0
-
+set fmri(con_real2.4) 1
 # Real contrast_real vector 2 element 5
 set fmri(con_real2.5) 0
-
-
-
 # Real contrast_real vector 2 element 6
-set fmri(con_real2.6) 0.0
-
+set fmri(con_real2.6) 0
 # Real contrast_real vector 2 element 7
-set fmri(con_real2.7) 0.0
-
+set fmri(con_real2.7) 0
 # Real contrast_real vector 2 element 8
 set fmri(con_real2.8) 0
-
 # Real contrast_real vector 2 element 9
 set fmri(con_real2.9) 0
-
 # Real contrast_real vector 2 element 10
 set fmri(con_real2.10) 0
-
 # Real contrast_real vector 2 element 11
 set fmri(con_real2.11) 0
-
 # Real contrast_real vector 2 element 12
 set fmri(con_real2.12) 0
-
 # Real contrast_real vector 2 element 13
 set fmri(con_real2.13) 0
-
 # Real contrast_real vector 2 element 14
 set fmri(con_real2.14) 0
-
 # Real contrast_real vector 2 element 15
 set fmri(con_real2.15) 0
 
 # Display images for contrast_real 3
 set fmri(conpic_real.3) 1
-
 # Title for contrast_real 3
-set fmri(conname_real.3) "ppi_FFA"
-
+set fmri(conname_real.3) "ppi_HitObject"
 # Real contrast_real vector 3 element 1
-set fmri(con_real3.1) 0.0
-
+set fmri(con_real3.1) 0
 # Real contrast_real vector 3 element 2
-set fmri(con_real3.2) 0.0
-
+set fmri(con_real3.2) 0
 # Real contrast_real vector 3 element 3
-set fmri(con_real3.3) 1.0
-
-
+set fmri(con_real3.3) 0
 # Real contrast_real vector 3 element 4
 set fmri(con_real3.4) 0
-
 # Real contrast_real vector 3 element 5
-set fmri(con_real3.5) 0
-
-
-
+set fmri(con_real3.5) 1
 # Real contrast_real vector 3 element 6
-set fmri(con_real3.6) 0.0
-
+set fmri(con_real3.6) 0
 # Real contrast_real vector 3 element 7
-set fmri(con_real3.7) 0.0
-
+set fmri(con_real3.7) 0
 # Real contrast_real vector 3 element 8
 set fmri(con_real3.8) 0
-
 # Real contrast_real vector 3 element 9
 set fmri(con_real3.9) 0
-
 # Real contrast_real vector 3 element 10
-set fmri(con_real3.10) 0.0
-
+set fmri(con_real3.10) 0
 # Real contrast_real vector 3 element 11
-set fmri(con_real3.11) 0.0
-
+set fmri(con_real3.11) 0
 # Real contrast_real vector 3 element 12
-set fmri(con_real3.12) 0.0
-
+set fmri(con_real3.12) 0
 # Real contrast_real vector 3 element 13
-set fmri(con_real3.13) 0.0
-
+set fmri(con_real3.13) 0
 # Real contrast_real vector 3 element 14
 set fmri(con_real3.14) 0
-
 # Real contrast_real vector 3 element 15
 set fmri(con_real3.15) 0
 
 # Display images for contrast_real 4
 set fmri(conpic_real.4) 1
-
 # Title for contrast_real 4
-set fmri(conname_real.4) "ppi_LOC"
-
+set fmri(conname_real.4) "ppi_pref_gt_nonpref"
 # Real contrast_real vector 4 element 1
-set fmri(con_real4.1) 0.0
-
+set fmri(con_real4.1) 0
 # Real contrast_real vector 4 element 2
-set fmri(con_real4.2) 0.0
-
+set fmri(con_real4.2) 0
 # Real contrast_real vector 4 element 3
-set fmri(con_real4.3) 0.0
-
-
+set fmri(con_real4.3) 0
 # Real contrast_real vector 4 element 4
-set fmri(con_real4.4) 0
-
+set fmri(con_real4.4) -1
 # Real contrast_real vector 4 element 5
-set fmri(con_real4.5) 1.0
-
-
-
+set fmri(con_real4.5) 1
 # Real contrast_real vector 4 element 6
-set fmri(con_real4.6) 0.0
-
+set fmri(con_real4.6) 0
 # Real contrast_real vector 4 element 7
-set fmri(con_real4.7) 0.0
-
+set fmri(con_real4.7) 0
 # Real contrast_real vector 4 element 8
 set fmri(con_real4.8) 0
-
 # Real contrast_real vector 4 element 9
 set fmri(con_real4.9) 0
-
 # Real contrast_real vector 4 element 10
 set fmri(con_real4.10) 0
-
 # Real contrast_real vector 4 element 11
 set fmri(con_real4.11) 0
-
 # Real contrast_real vector 4 element 12
 set fmri(con_real4.12) 0
-
 # Real contrast_real vector 4 element 13
 set fmri(con_real4.13) 0
-
 # Real contrast_real vector 4 element 14
 set fmri(con_real4.14) 0
-
 # Real contrast_real vector 4 element 15
 set fmri(con_real4.15) 0
 
 # Display images for contrast_orig 1
 set fmri(conpic_orig.1) 1
-
 # Title for contrast_orig 1
-set fmri(conname_orig.1) "LOC_ts"
-
+set fmri(conname_orig.1) "seed"
 # Real contrast_orig vector 1 element 1
-set fmri(con_orig1.1) 0.0
-
+set fmri(con_orig1.1) 0
 # Real contrast_orig vector 1 element 2
-set fmri(con_orig1.2) 0.0
-
+set fmri(con_orig1.2) 0
 # Real contrast_orig vector 1 element 3
-set fmri(con_orig1.3) 0
-
-
+set fmri(con_orig1.3) 1
 # Real contrast_orig vector 1 element 4
-set fmri(con_orig1.4) 1.0
-
+set fmri(con_orig1.4) 0
 # Real contrast_orig vector 1 element 5
 set fmri(con_orig1.5) 0
-
-
-
 # Real contrast_orig vector 1 element 6
 set fmri(con_orig1.6) 0
-
 # Real contrast_orig vector 1 element 7
 set fmri(con_orig1.7) 0
-
 # Real contrast_orig vector 1 element 8
 set fmri(con_orig1.8) 0
-
 # Real contrast_orig vector 1 element 9
 set fmri(con_orig1.9) 0
-
 # Real contrast_orig vector 1 element 10
 set fmri(con_orig1.10) 0
-
 # Real contrast_orig vector 1 element 11
 set fmri(con_orig1.11) 0
-
 # Real contrast_orig vector 1 element 12
 set fmri(con_orig1.12) 0
-
 # Real contrast_orig vector 1 element 13
-set fmri(con_orig1.13) -0
-
+set fmri(con_orig1.13) 0
 # Real contrast_orig vector 1 element 14
 set fmri(con_orig1.14) 0
-
 # Real contrast_orig vector 1 element 15
 set fmri(con_orig1.15) 0
 
 # Display images for contrast_orig 2
 set fmri(conpic_orig.2) 1
-
 # Title for contrast_orig 2
-set fmri(conname_orig.2) "FFA_ts"
-
+set fmri(conname_orig.2) "ppi_HitFace"
 # Real contrast_orig vector 2 element 1
 set fmri(con_orig2.1) 0
-
 # Real contrast_orig vector 2 element 2
-set fmri(con_orig2.2) 1.0
-
+set fmri(con_orig2.2) 0
 # Real contrast_orig vector 2 element 3
-set fmri(con_orig2.3) 0.0
-
-
+set fmri(con_orig2.3) 0
 # Real contrast_orig vector 2 element 4
-set fmri(con_orig2.4) 0
-
+set fmri(con_orig2.4) 1
 # Real contrast_orig vector 2 element 5
 set fmri(con_orig2.5) 0
-
-
-
 # Real contrast_orig vector 2 element 6
-set fmri(con_orig2.6) 0.0
-
+set fmri(con_orig2.6) 0
 # Real contrast_orig vector 2 element 7
-set fmri(con_orig2.7) 0.0
-
+set fmri(con_orig2.7) 0
 # Real contrast_orig vector 2 element 8
 set fmri(con_orig2.8) 0
-
 # Real contrast_orig vector 2 element 9
 set fmri(con_orig2.9) 0
-
 # Real contrast_orig vector 2 element 10
 set fmri(con_orig2.10) 0
-
 # Real contrast_orig vector 2 element 11
 set fmri(con_orig2.11) 0
-
 # Real contrast_orig vector 2 element 12
 set fmri(con_orig2.12) 0
-
 # Real contrast_orig vector 2 element 13
 set fmri(con_orig2.13) 0
-
 # Real contrast_orig vector 2 element 14
 set fmri(con_orig2.14) 0
-
 # Real contrast_orig vector 2 element 15
 set fmri(con_orig2.15) 0
 
 # Display images for contrast_orig 3
 set fmri(conpic_orig.3) 1
-
 # Title for contrast_orig 3
-set fmri(conname_orig.3) "ppi_FFA"
-
+set fmri(conname_orig.3) "ppi_HitObject"
 # Real contrast_orig vector 3 element 1
-set fmri(con_orig3.1) 0.0
-
+set fmri(con_orig3.1) 0
 # Real contrast_orig vector 3 element 2
-set fmri(con_orig3.2) 0.0
-
+set fmri(con_orig3.2) 0
 # Real contrast_orig vector 3 element 3
-set fmri(con_orig3.3) 1.0
-
-
+set fmri(con_orig3.3) 0
 # Real contrast_orig vector 3 element 4
 set fmri(con_orig3.4) 0
-
 # Real contrast_orig vector 3 element 5
-set fmri(con_orig3.5) 0
-
-
-
+set fmri(con_orig3.5) 1
 # Real contrast_orig vector 3 element 6
-set fmri(con_orig3.6) 0.0
-
+set fmri(con_orig3.6) 0
 # Real contrast_orig vector 3 element 7
-set fmri(con_orig3.7) 0.0
-
+set fmri(con_orig3.7) 0
 # Real contrast_orig vector 3 element 8
 set fmri(con_orig3.8) 0
-
 # Real contrast_orig vector 3 element 9
 set fmri(con_orig3.9) 0
-
 # Real contrast_orig vector 3 element 10
-set fmri(con_orig3.10) 0.0
-
+set fmri(con_orig3.10) 0
 # Real contrast_orig vector 3 element 11
-set fmri(con_orig3.11) 0.0
-
+set fmri(con_orig3.11) 0
 # Real contrast_orig vector 3 element 12
-set fmri(con_orig3.12) 0.0
-
+set fmri(con_orig3.12) 0
 # Real contrast_orig vector 3 element 13
-set fmri(con_orig3.13) 0.0
-
+set fmri(con_orig3.13) 0
 # Real contrast_orig vector 3 element 14
 set fmri(con_orig3.14) 0
-
 # Real contrast_orig vector 3 element 15
 set fmri(con_orig3.15) 0
 
 # Display images for contrast_orig 4
 set fmri(conpic_orig.4) 1
-
 # Title for contrast_orig 4
-set fmri(conname_orig.4) "ppi_LOC"
-
+set fmri(conname_orig.4) "ppi_pref_gt_nonpref"
 # Real contrast_orig vector 4 element 1
-set fmri(con_orig4.1) 0.0
-
+set fmri(con_orig4.1) 0
 # Real contrast_orig vector 4 element 2
-set fmri(con_orig4.2) 0.0
-
+set fmri(con_orig4.2) 0
 # Real contrast_orig vector 4 element 3
-set fmri(con_orig4.3) 0.0
-
-
+set fmri(con_orig4.3) 0
 # Real contrast_orig vector 4 element 4
-set fmri(con_orig4.4) 0
-
+set fmri(con_orig4.4) -1
 # Real contrast_orig vector 4 element 5
-set fmri(con_orig4.5) 1.0
-
-
-
+set fmri(con_orig4.5) 1
 # Real contrast_orig vector 4 element 6
-set fmri(con_orig4.6) 0.0
-
+set fmri(con_orig4.6) 0
 # Real contrast_orig vector 4 element 7
-set fmri(con_orig4.7) 0.0
-
+set fmri(con_orig4.7) 0
 # Real contrast_orig vector 4 element 8
 set fmri(con_orig4.8) 0
-
 # Real contrast_orig vector 4 element 9
 set fmri(con_orig4.9) 0
-
 # Real contrast_orig vector 4 element 10
 set fmri(con_orig4.10) 0
-
 # Real contrast_orig vector 4 element 11
 set fmri(con_orig4.11) 0
-
 # Real contrast_orig vector 4 element 12
 set fmri(con_orig4.12) 0
-
 # Real contrast_orig vector 4 element 13
 set fmri(con_orig4.13) 0
-
 # Real contrast_orig vector 4 element 14
 set fmri(con_orig4.14) 0
-
 # Real contrast_orig vector 4 element 15
 set fmri(con_orig4.15) 0
+
 
 # Contrast masking - use >0 instead of thresholding?
 set fmri(conmask_zerothresh_yn) 0

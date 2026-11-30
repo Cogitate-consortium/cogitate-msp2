@@ -2,7 +2,7 @@
 """
 Inspect gPPI 2nd-level FEAT outputs for problems that can yield all-zero 3rd-level maps.
 
-Checks per subject / analysis (PPI_FFA -> cope3.feat, PPI_LOC -> cope4.feat):
+Checks per subject / analysis (PPI_FFA and PPI_LOC -> cope4.feat, ppi_pref_gt_nonpref):
   - parent .gfeat/.feat exists with clean report.html (same gates as 09_make)
   - target copeN.feat exists
   - inner stats/cope1.nii.gz and varcope1.nii.gz present

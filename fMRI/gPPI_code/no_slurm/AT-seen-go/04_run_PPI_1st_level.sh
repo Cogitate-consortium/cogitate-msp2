@@ -102,6 +102,12 @@ for subj in "${SUBJECTS[@]}" ; do
 			n_skipped=$((n_skipped + 1))
 			continue
 		fi
+		if [ ! -f "$fsf_file" ] ; then
+			echo "SKIP ${subj_id} run-${i_run} ${analysis}: missing FSF ${fsf_file}" >&2
+			n_subj_skipped=$((n_subj_skipped + 1))
+			n_skipped=$((n_skipped + 1))
+			continue
+		fi
 
 			cat > "$run_marker" <<EOF
 # gPPI 1st-level FEAT — marker / local job summary

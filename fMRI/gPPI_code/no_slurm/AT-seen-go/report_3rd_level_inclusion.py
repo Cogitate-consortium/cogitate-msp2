@@ -32,10 +32,10 @@ SPACE = "MNI152NLin2009cAsym"
 MAX_RUNS = 4
 FILTER_COL = "SYNCHRONY_min_seen"
 
-PREFER_EV = {
-    "PPI_FFA": "prefer_Face.txt",
-    "PPI_LOC": "prefer_Object.txt",
-}
+HIT_EV = (
+    "HitFace.txt",
+    "HitObject.txt",
+)
 
 GPPI_EVENT_SUFFIXES = (
     "MissObjectLeft_EV.txt",
@@ -361,18 +361,17 @@ def trace_first_level_inputs(
     if not conf_txt.is_file():
         lines.append(f"  [confound EV] missing: {conf_txt}")
 
-    prefer = PREFER_EV.get(analysis, "")
-    if prefer:
-        prefer_path = event_ev_file(bids_root, sub_code, run, prefer)
-        if not prefer_path.is_file():
-            lines.append(f"  [event EV] missing {prefer}: {prefer_path}")
+    for hit_name in HIT_EV:
+        hit_path = event_ev_file(bids_root, sub_code, run, hit_name)
+        if not hit_path.is_file():
+            lines.append(f"  [event EV] missing {hit_name}: {hit_path}")
             missing_up = [
                 event_ev_file(bids_root, sub_code, run, suf)
                 for suf in PREFER_UPSTREAM_SUFFIXES
                 if not event_ev_file(bids_root, sub_code, run, suf).is_file()
             ]
             if missing_up:
-                lines.append("  [event EV] upstream for prefer_* (examples):")
+                lines.append("  [event EV] upstream Hit L/R files (examples):")
                 for p in missing_up[:4]:
                     lines.append(f"    - {p}")
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ROI-mean 2nd-level gPPI (FFA → cope3, LOC → cope4) inside subject EVC masks.
+ROI-mean 2nd-level gPPI (both seeds → cope4 = ppi_pref_gt_nonpref) inside subject EVC masks.
 
 Writes one CSV from inner stats/cope1 and one from stats/zstat1 per subject.
 Prefer .gfeat over .feat (consistent with 09_make / inspect_2nd_level_for_3rd).

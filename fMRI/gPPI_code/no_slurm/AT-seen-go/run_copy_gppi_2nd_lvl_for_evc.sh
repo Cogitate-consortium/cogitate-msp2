@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy 2nd-level gPPI cope1/zstat1 maps (FFA cope3, LOC cope4) for EVC ROI tables.
+# Copy 2nd-level gPPI cope1/zstat1 maps (both seeds cope4) for EVC ROI tables.
 #
 # Usage:
 #   bash run_copy_gppi_2nd_lvl_for_evc.sh

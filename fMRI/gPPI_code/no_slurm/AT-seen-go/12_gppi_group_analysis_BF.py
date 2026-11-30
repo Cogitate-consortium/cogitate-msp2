@@ -29,7 +29,7 @@ BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(DEFAULT_BIDS_ROOT)))
 FSLFEAT_GROUP = BIDS_ROOT / "derivatives" / "fslFeat" / "gPPI_AT-seen-go" / "group"
 
 # Stem patterns relative to FSLFEAT_GROUP (N* filled by glob; cope indices from gppi_3rd_level).
-FFA_GFEAT_GLOB = "N*_ses-V2_task-Replay_analysis-3rdGLM_PPI_FFA-MNI152NLin2009cAsym_desc-cope3.gfeat"
+FFA_GFEAT_GLOB = "N*_ses-V2_task-Replay_analysis-3rdGLM_PPI_FFA-MNI152NLin2009cAsym_desc-cope4.gfeat"
 LOC_GFEAT_GLOB = "N*_ses-V2_task-Replay_analysis-3rdGLM_PPI_LOC-MNI152NLin2009cAsym_desc-cope4.gfeat"
 
 # Paths relative to each .gfeat directory

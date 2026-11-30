@@ -24,7 +24,7 @@ set fmri(relative_yn) 0
 set fmri(help_yn) 1
 
 # Run Featwatcher
-set fmri(featwatcher_yn) 1
+set fmri(featwatcher_yn) 0
 
 # Cleanup first-level standard-space images
 set fmri(sscleanup_yn) 0
@@ -150,8 +150,12 @@ set fmri(evs_real) 1
 set fmri(evs_vox) 0
 
 # Number of contrasts
-set fmri(ncon_orig) 1
-set fmri(ncon_real) 1
+# Contrast 1 = group mean (+); contrast 2 = group mean negative (−).
+# FEAT cluster correction is one-sided per contrast, so contrast 2 tests
+# deactivations at the same z / cluster-p as contrast 1 without changing
+# positive-cluster inference (do not switch to two-tailed thresholding).
+set fmri(ncon_orig) 2
+set fmri(ncon_real) 2
 
 # Number of F-tests
 set fmri(nftests_orig) 0
@@ -161,7 +165,7 @@ set fmri(nftests_real) 0
 set fmri(constcol) 0
 
 # Carry out post-stats steps?
-set fmri(poststats_yn) 0
+set fmri(poststats_yn) 1
 
 # Pre-threshold masking?
 set fmri(threshmask) ""
@@ -250,8 +254,8 @@ set fmri(totalVoxels) 200581062
 
 
 # Number of lower-level copes feeding into higher-level analysis
-# feat_files point at 2nd-level copeN.feat (PPI_FFA→cope3, PPI_LOC→cope4 per gppi_3rd_level.py).
-# Inside each copeN.feat the contrast is always stats/cope1 — NOT stats/copeN (do not set copeinput to 3/4).
+# feat_files point at 2nd-level cope4.feat (ppi_pref_gt_nonpref for both seeds).
+# Inside each copeN.feat the contrast is always stats/cope1 — NOT stats/copeN.
 set fmri(ncopeinputs) 1
 
 # Use lower-level cope 1 for higher-level analysis (inner cope inside each copeN.feat)
@@ -306,8 +310,41 @@ set fmri(conname_real.1) "group mean"
 # Real contrast_real vector 1 element 1
 set fmri(con_real1.1) 1
 
+# Display images for contrast_real 2
+set fmri(conpic_real.2) 1
+
+# Title for contrast_real 2
+set fmri(conname_real.2) "group mean negative"
+
+# Real contrast_real vector 2 element 1
+set fmri(con_real2.1) -1
+
+# Display images for contrast_orig 1
+set fmri(conpic_orig.1) 1
+
+# Title for contrast_orig 1
+set fmri(conname_orig.1) "group mean"
+
+# Real contrast_orig vector 1 element 1
+set fmri(con_orig1.1) 1
+
+# Display images for contrast_orig 2
+set fmri(conpic_orig.2) 1
+
+# Title for contrast_orig 2
+set fmri(conname_orig.2) "group mean negative"
+
+# Real contrast_orig vector 2 element 1
+set fmri(con_orig2.1) -1
+
 # Contrast masking - use >0 instead of thresholding?
 set fmri(conmask_zerothresh_yn) 0
+
+# Mask real contrast/F-test 1 with real contrast/F-test 2?
+set fmri(conmask1_2) 0
+
+# Mask real contrast/F-test 2 with real contrast/F-test 1?
+set fmri(conmask2_1) 0
 
 # Do contrast masking at all?
 set fmri(conmask1_1) 0
