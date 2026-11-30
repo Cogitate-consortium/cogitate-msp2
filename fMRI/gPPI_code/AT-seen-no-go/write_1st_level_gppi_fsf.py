@@ -12,6 +12,9 @@ FFA: +ppi_CorrectrejectFace -ppi_CorrectrejectObject;
 LOC: +ppi_CorrectrejectObject -ppi_CorrectrejectFace.
 
 Templates keep the beegfs BIDS prefix; 03_make_fsf_files.sh rewrites $BIDS_ROOT.
+
+Wish feat_model requires every fmri(interactionsN.M) key (explicit zeros
+for unused partners); omitting them yields "Can't find key fmri(interactions4.2)".
 """
 
 from __future__ import annotations
@@ -61,6 +64,25 @@ def ortho_block(ev: int) -> str:
     for j in range(N_EVS + 1):
         lines.append(f"# Orthogonalise EV {ev} wrt EV {j}")
         lines.append(f"set fmri(ortho{ev}.{j}) 0")
+    return "\n".join(lines)
+
+
+def interaction_block(idx: int, partners: dict[int, int]) -> str:
+    """Explicit interaction flags for every other EV.
+
+    partners maps EV index -> interactionsd (1 = demean psych, 2 = physio).
+    Unused partners are 0. feat_model reads keys in order and aborts on gaps.
+    """
+    lines = []
+    for j in range(1, N_EVS + 1):
+        if j == idx:
+            continue
+        on = 1 if j in partners else 0
+        demean = partners.get(j, 0)
+        lines.append(f"# Interactions (EV {idx} with EV {j})")
+        lines.append(f"set fmri(interactions{idx}.{j}) {on}")
+        lines.append(f"# Demean before using in interactions (EV {idx} with EV {j})")
+        lines.append(f"set fmri(interactionsd{idx}.{j}) {demean}")
     return "\n".join(lines)
 
 
@@ -139,6 +161,9 @@ set fmri(custom{idx}) "{custom}"
 
 
 def ppi_ev(idx: int, title: str, psych_ev_idx: int, seed_ev_idx: int) -> str:
+    # 1 = demean psych; 2 = physio. Explicit zeros for every other EV (Wish feat_model).
+    partners = {psych_ev_idx: 1, seed_ev_idx: 2}
+    inter = interaction_block(idx, partners)
     return f"""# EV {idx} title
 set fmri(evtitle{idx}) "{title}"
 
@@ -163,14 +188,7 @@ set fmri(tempfilt_yn{idx}) 0
 # Add temporal derivative (EV {idx})
 set fmri(deriv_yn{idx}) 0
 
-# Interactions (EV {idx} with EV {psych_ev_idx}) psychological
-set fmri(interactions{idx}.{psych_ev_idx}) 1
-# Demean before using in interactions (EV {idx} with EV {psych_ev_idx})
-set fmri(interactionsd{idx}.{psych_ev_idx}) 1
-# Interactions (EV {idx} with EV {seed_ev_idx}) physiological
-set fmri(interactions{idx}.{seed_ev_idx}) 1
-# Demean before using in interactions (EV {idx} with EV {seed_ev_idx})
-set fmri(interactionsd{idx}.{seed_ev_idx}) 2
+{inter}
 
 {ortho_block(idx)}
 """

@@ -482,14 +482,78 @@ set fmri(tempfilt_yn4) 0
 # Add temporal derivative (EV 4)
 set fmri(deriv_yn4) 0
 
-# Interactions (EV 4 with EV 1) psychological
+# Interactions (EV 4 with EV 1)
 set fmri(interactions4.1) 1
 # Demean before using in interactions (EV 4 with EV 1)
 set fmri(interactionsd4.1) 1
-# Interactions (EV 4 with EV 3) physiological
+# Interactions (EV 4 with EV 2)
+set fmri(interactions4.2) 0
+# Demean before using in interactions (EV 4 with EV 2)
+set fmri(interactionsd4.2) 0
+# Interactions (EV 4 with EV 3)
 set fmri(interactions4.3) 1
 # Demean before using in interactions (EV 4 with EV 3)
 set fmri(interactionsd4.3) 2
+# Interactions (EV 4 with EV 5)
+set fmri(interactions4.5) 0
+# Demean before using in interactions (EV 4 with EV 5)
+set fmri(interactionsd4.5) 0
+# Interactions (EV 4 with EV 6)
+set fmri(interactions4.6) 0
+# Demean before using in interactions (EV 4 with EV 6)
+set fmri(interactionsd4.6) 0
+# Interactions (EV 4 with EV 7)
+set fmri(interactions4.7) 0
+# Demean before using in interactions (EV 4 with EV 7)
+set fmri(interactionsd4.7) 0
+# Interactions (EV 4 with EV 8)
+set fmri(interactions4.8) 0
+# Demean before using in interactions (EV 4 with EV 8)
+set fmri(interactionsd4.8) 0
+# Interactions (EV 4 with EV 9)
+set fmri(interactions4.9) 0
+# Demean before using in interactions (EV 4 with EV 9)
+set fmri(interactionsd4.9) 0
+# Interactions (EV 4 with EV 10)
+set fmri(interactions4.10) 0
+# Demean before using in interactions (EV 4 with EV 10)
+set fmri(interactionsd4.10) 0
+# Interactions (EV 4 with EV 11)
+set fmri(interactions4.11) 0
+# Demean before using in interactions (EV 4 with EV 11)
+set fmri(interactionsd4.11) 0
+# Interactions (EV 4 with EV 12)
+set fmri(interactions4.12) 0
+# Demean before using in interactions (EV 4 with EV 12)
+set fmri(interactionsd4.12) 0
+# Interactions (EV 4 with EV 13)
+set fmri(interactions4.13) 0
+# Demean before using in interactions (EV 4 with EV 13)
+set fmri(interactionsd4.13) 0
+# Interactions (EV 4 with EV 14)
+set fmri(interactions4.14) 0
+# Demean before using in interactions (EV 4 with EV 14)
+set fmri(interactionsd4.14) 0
+# Interactions (EV 4 with EV 15)
+set fmri(interactions4.15) 0
+# Demean before using in interactions (EV 4 with EV 15)
+set fmri(interactionsd4.15) 0
+# Interactions (EV 4 with EV 16)
+set fmri(interactions4.16) 0
+# Demean before using in interactions (EV 4 with EV 16)
+set fmri(interactionsd4.16) 0
+# Interactions (EV 4 with EV 17)
+set fmri(interactions4.17) 0
+# Demean before using in interactions (EV 4 with EV 17)
+set fmri(interactionsd4.17) 0
+# Interactions (EV 4 with EV 18)
+set fmri(interactions4.18) 0
+# Demean before using in interactions (EV 4 with EV 18)
+set fmri(interactionsd4.18) 0
+# Interactions (EV 4 with EV 19)
+set fmri(interactions4.19) 0
+# Demean before using in interactions (EV 4 with EV 19)
+set fmri(interactionsd4.19) 0
 
 # Orthogonalise EV 4 wrt EV 0
 set fmri(ortho4.0) 0
@@ -556,14 +620,78 @@ set fmri(tempfilt_yn5) 0
 # Add temporal derivative (EV 5)
 set fmri(deriv_yn5) 0
 
-# Interactions (EV 5 with EV 2) psychological
+# Interactions (EV 5 with EV 1)
+set fmri(interactions5.1) 0
+# Demean before using in interactions (EV 5 with EV 1)
+set fmri(interactionsd5.1) 0
+# Interactions (EV 5 with EV 2)
 set fmri(interactions5.2) 1
 # Demean before using in interactions (EV 5 with EV 2)
 set fmri(interactionsd5.2) 1
-# Interactions (EV 5 with EV 3) physiological
+# Interactions (EV 5 with EV 3)
 set fmri(interactions5.3) 1
 # Demean before using in interactions (EV 5 with EV 3)
 set fmri(interactionsd5.3) 2
+# Interactions (EV 5 with EV 4)
+set fmri(interactions5.4) 0
+# Demean before using in interactions (EV 5 with EV 4)
+set fmri(interactionsd5.4) 0
+# Interactions (EV 5 with EV 6)
+set fmri(interactions5.6) 0
+# Demean before using in interactions (EV 5 with EV 6)
+set fmri(interactionsd5.6) 0
+# Interactions (EV 5 with EV 7)
+set fmri(interactions5.7) 0
+# Demean before using in interactions (EV 5 with EV 7)
+set fmri(interactionsd5.7) 0
+# Interactions (EV 5 with EV 8)
+set fmri(interactions5.8) 0
+# Demean before using in interactions (EV 5 with EV 8)
+set fmri(interactionsd5.8) 0
+# Interactions (EV 5 with EV 9)
+set fmri(interactions5.9) 0
+# Demean before using in interactions (EV 5 with EV 9)
+set fmri(interactionsd5.9) 0
+# Interactions (EV 5 with EV 10)
+set fmri(interactions5.10) 0
+# Demean before using in interactions (EV 5 with EV 10)
+set fmri(interactionsd5.10) 0
+# Interactions (EV 5 with EV 11)
+set fmri(interactions5.11) 0
+# Demean before using in interactions (EV 5 with EV 11)
+set fmri(interactionsd5.11) 0
+# Interactions (EV 5 with EV 12)
+set fmri(interactions5.12) 0
+# Demean before using in interactions (EV 5 with EV 12)
+set fmri(interactionsd5.12) 0
+# Interactions (EV 5 with EV 13)
+set fmri(interactions5.13) 0
+# Demean before using in interactions (EV 5 with EV 13)
+set fmri(interactionsd5.13) 0
+# Interactions (EV 5 with EV 14)
+set fmri(interactions5.14) 0
+# Demean before using in interactions (EV 5 with EV 14)
+set fmri(interactionsd5.14) 0
+# Interactions (EV 5 with EV 15)
+set fmri(interactions5.15) 0
+# Demean before using in interactions (EV 5 with EV 15)
+set fmri(interactionsd5.15) 0
+# Interactions (EV 5 with EV 16)
+set fmri(interactions5.16) 0
+# Demean before using in interactions (EV 5 with EV 16)
+set fmri(interactionsd5.16) 0
+# Interactions (EV 5 with EV 17)
+set fmri(interactions5.17) 0
+# Demean before using in interactions (EV 5 with EV 17)
+set fmri(interactionsd5.17) 0
+# Interactions (EV 5 with EV 18)
+set fmri(interactions5.18) 0
+# Demean before using in interactions (EV 5 with EV 18)
+set fmri(interactionsd5.18) 0
+# Interactions (EV 5 with EV 19)
+set fmri(interactions5.19) 0
+# Demean before using in interactions (EV 5 with EV 19)
+set fmri(interactionsd5.19) 0
 
 # Orthogonalise EV 5 wrt EV 0
 set fmri(ortho5.0) 0
