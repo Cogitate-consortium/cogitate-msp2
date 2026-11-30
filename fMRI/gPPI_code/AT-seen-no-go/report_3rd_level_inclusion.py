@@ -32,22 +32,26 @@ SPACE = "MNI152NLin2009cAsym"
 MAX_RUNS = 4
 FILTER_COL = "SYNCHRONY_min_seen"
 
-PREFER_EV = {
-    "PPI_FFA": "prefer_Face_nogo.txt",
-    "PPI_LOC": "prefer_Object_nogo.txt",
-}
+PSYCH_EV = (
+    "CorrectrejectFace.txt",
+    "CorrectrejectObject.txt",
+)
 
 GPPI_EVENT_SUFFIXES = (
-    "HitObjectLeft_EV.txt",
-    "HitObjectRight_EV.txt",
-    "FalsealarmNoneLeft_EV.txt",
-    "FalsealarmNoneRight_EV.txt",
-    "MissFaceLeft_EV.txt",
-    "MissFaceRight_EV.txt",
     "MissObjectLeft_EV.txt",
     "MissObjectRight_EV.txt",
+    "FalsealarmNoneLeft_EV.txt",
+    "FalsealarmNoneRight_EV.txt",
+    "FalsealarmFaceLeft_EV.txt",
+    "FalsealarmFaceRight_EV.txt",
+    "FalsealarmObjectLeft_EV.txt",
+    "FalsealarmObjectRight_EV.txt",
     "HitFaceLeft_EV.txt",
     "HitFaceRight_EV.txt",
+    "HitObjectLeft_EV.txt",
+    "HitObjectRight_EV.txt",
+    "MissFaceLeft_EV.txt",
+    "MissFaceRight_EV.txt",
 )
 
 PREFER_UPSTREAM_SUFFIXES = (
@@ -60,7 +64,7 @@ PREFER_UPSTREAM_SUFFIXES = (
 # Defaults match gPPI_code/AT-seen-no-go/make_3rd_level_inclusion_report.sh (override via env or CLI).
 DEFAULT_BIDS_ROOT = str(_DP_BIDS)
 DEFAULT_CODE_ROOT = str(_DP_CODE)
-DEFAULT_GPPI_ROOT = f"{DEFAULT_CODE_ROOT}/gPPI_code/AT-seen-no-go"
+DEFAULT_GPPI_ROOT = str(_Path(__file__).resolve().parent)
 DEFAULT_TIMECOURSE_ROOT = f"{DEFAULT_BIDS_ROOT}/derivatives/gppi_timecourse"
 
 
@@ -361,18 +365,17 @@ def trace_first_level_inputs(
     if not conf_txt.is_file():
         lines.append(f"  [confound EV] missing: {conf_txt}")
 
-    prefer = PREFER_EV.get(analysis, "")
-    if prefer:
-        prefer_path = event_ev_file(bids_root, sub_code, run, prefer)
-        if not prefer_path.is_file():
-            lines.append(f"  [event EV] missing {prefer}: {prefer_path}")
+    for psych_name in PSYCH_EV:
+        psych_path = event_ev_file(bids_root, sub_code, run, psych_name)
+        if not psych_path.is_file():
+            lines.append(f"  [event EV] missing {psych_name}: {psych_path}")
             missing_up = [
                 event_ev_file(bids_root, sub_code, run, suf)
                 for suf in PREFER_UPSTREAM_SUFFIXES
                 if not event_ev_file(bids_root, sub_code, run, suf).is_file()
             ]
             if missing_up:
-                lines.append("  [event EV] upstream for prefer_* (examples):")
+                lines.append("  [event EV] upstream Correctreject L/R files (examples):")
                 for p in missing_up[:4]:
                     lines.append(f"    - {p}")
 
@@ -644,20 +647,21 @@ def write_report(
             included_subs = [s for s, _ in section.included]
             for subj, reason, path in section.excluded:
                 code = subj.replace("sub-", "", 1)
-                excluded_map[code] = (reason, path)
+                if code not in excluded_map:
+                    excluded_map[code] = (reason, path)
             for subj, _ in section.included:
                 code = subj.replace("sub-", "", 1)
                 excluded_map.pop(code, None)
         else:
             lines.append(
                 f"## analysis={analysis}\tcope={cope_tag}\t"
-                "WARNING=no section in 08 inclusion report"
+                "WARNING=no section in 09 inclusion report"
             )
 
         for code in candidates:
             if code not in included_subs and code not in excluded_map:
                 excluded_map[code] = (
-                    "not listed in 08 inclusion report (filtered out or not processed)",
+                    "not listed in 09 inclusion report (filtered out or not processed)",
                     "",
                 )
 

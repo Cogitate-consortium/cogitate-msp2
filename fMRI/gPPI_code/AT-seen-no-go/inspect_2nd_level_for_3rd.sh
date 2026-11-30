@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Inspect all gPPI 2nd-level .gfeat outputs for issues that can cause all-zero 3rd-level maps.
 #
-# PPI_FFA -> cope3.feat (inner stats/cope1), PPI_LOC -> cope4.feat.
+# PPI_FFA and PPI_LOC -> cope4.feat (inner stats/cope1; ppi_pref_gt_nonpref).
 # Writes gPPI_code/AT-seen-no-go/3rd level report/inspect_2nd_level_summary.csv and
 # inspect_2nd_level_report.txt
 #

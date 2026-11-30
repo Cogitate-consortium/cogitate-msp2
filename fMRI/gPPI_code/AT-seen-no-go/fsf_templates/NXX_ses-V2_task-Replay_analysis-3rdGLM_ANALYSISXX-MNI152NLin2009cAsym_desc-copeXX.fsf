@@ -250,8 +250,8 @@ set fmri(totalVoxels) 200581062
 
 
 # Number of lower-level copes feeding into higher-level analysis
-# feat_files point at 2nd-level copeN.feat (PPI_FFA→cope3, PPI_LOC→cope4 per gppi_3rd_level.py).
-# Inside each copeN.feat the contrast is always stats/cope1 — NOT stats/copeN (do not set copeinput to 3/4).
+# feat_files point at 2nd-level cope4.feat (ppi_pref_gt_nonpref for both seeds).
+# Inside each copeN.feat the contrast is always stats/cope1 — NOT stats/copeN.
 set fmri(ncopeinputs) 1
 
 # Use lower-level cope 1 for higher-level analysis (inner cope inside each copeN.feat)

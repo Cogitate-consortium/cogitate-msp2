@@ -12,7 +12,7 @@ SESSION = "ses-V2"
 SPACE = "MNI152NLin2009cAsym"
 DEFAULT_FILTER_COL = "SYNCHRONY_min_seen"
 
-# Stat maps used by average_gppi_in_evc (inner stats inside cope3 / cope4 .feat)
+# Stat maps used by average_gppi_in_evc (inner stats inside cope4 .feat)
 EVC_STAT_FILES = ("cope1", "zstat1")
 EVC_GLM_ANALYSES = ("PPI_FFA", "PPI_LOC")
 

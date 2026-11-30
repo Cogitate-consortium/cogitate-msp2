@@ -3,13 +3,13 @@
 ANALYSES = ("PPI_LOC", "PPI_FFA")
 
 # 2nd-level cope index per analysis (1st-level contrasts pooled at 2nd level):
-#   cope 3 = ppi_FFA, cope 4 = ppi_LOC
+#   cope 4 = ppi_pref_gt_nonpref (FFA: ppi_CorrectrejectFace - ppi_CorrectrejectObject;
+#            LOC: ppi_CorrectrejectObject - ppi_CorrectrejectFace)
 ANALYSIS_COPE: dict[str, int] = {
-    "PPI_FFA": 3,
+    "PPI_FFA": 4,
     "PPI_LOC": 4,
 }
 
 COPE_LABELS: dict[int, str] = {
-    3: "ppi_FFA",
-    4: "ppi_LOC",
+    4: "ppi_pref_gt_nonpref",
 }

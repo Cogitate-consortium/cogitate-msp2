@@ -7,5 +7,6 @@ gPPI_code/gPPI_analyses_description/
 hpc_commands.md
 hpc_no_scheduler.md
 gPPI_code/no_slurm/AT-seen-go/job_files/
+gPPI_code/no_slurm/AT-seen-no-go/job_files/
 derivatives/
 

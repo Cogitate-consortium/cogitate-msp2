@@ -3,11 +3,8 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-# AT-seen-no-go (task-Replay): preferred vs non-preferred among Correctreject (no-go) trials.
-# Prefer files are named *_prefer_{Face,Object}_nogo.txt so they do not collide with AT-seen-go.
+# AT-seen-no-go (task-Replay): concatenate L/R Correctreject face and object EVs for FSL gPPI.
 #"""
-
-#module load FSL
 
 # Subjects from ses-v2-analysis-subs-fmri.csv with SYNCHRONY_min_seen == TRUE only
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,6 +57,24 @@ echo ">> Number of subjects to use: ${#SUBJECTS[@]} (SYNCHRONY_min_seen == TRUE;
 # Run just one subject for testing
 #SUBJECTS=(SC108)
 
+require_ev() {
+    local path="$1"
+    if [ ! -f "$path" ]; then
+        echo "ERROR: missing EV file: ${path}" >&2
+        exit 1
+    fi
+}
+
+concat_lr() {
+    local left="$1"
+    local right="$2"
+    local out="$3"
+    require_ev "$left"
+    require_ev "$right"
+    # Drop 0 0 0 placeholders from empty L/R files; keep only real events.
+    awk '$3+0 != 0' "$left" "$right" > "$out"
+}
+
 declare -a RUNS=(1 2 3 4)
 
 for subj_id in "${SUBJECTS[@]}"; do
@@ -69,25 +84,14 @@ for subj_id in "${SUBJECTS[@]}"; do
     for i_run in "${RUNS[@]}"; do
         run_base="${subj_id}_ses-V2_task-Replay_run-${i_run}"
 
-        # AT-seen-no-go — Object Correctrejects (TrueNegative no-go)
-        cat "${ev_dir}/${run_base}_CorrectrejectObjectRight_EV.txt" > "${ev_dir}/${run_base}_CorrectrejectObject.txt"
-        cat "${ev_dir}/${run_base}_CorrectrejectObjectLeft_EV.txt" >> "${ev_dir}/${run_base}_CorrectrejectObject.txt"
+        concat_lr \
+            "${ev_dir}/${run_base}_CorrectrejectObjectRight_EV.txt" \
+            "${ev_dir}/${run_base}_CorrectrejectObjectLeft_EV.txt" \
+            "${ev_dir}/${run_base}_CorrectrejectObject.txt"
 
-        # Face Correctrejects
-        cat "${ev_dir}/${run_base}_CorrectrejectFaceRight_EV.txt" > "${ev_dir}/${run_base}_CorrectrejectFace.txt"
-        cat "${ev_dir}/${run_base}_CorrectrejectFaceLeft_EV.txt" >> "${ev_dir}/${run_base}_CorrectrejectFace.txt"
-
-        obj_evfile="${ev_dir}/${run_base}_CorrectrejectObject.txt"
-        face_evfile="${ev_dir}/${run_base}_CorrectrejectFace.txt"
-
-        # Preferred Object: object as-is + face with negated intensity
-        outfile="${ev_dir}/${run_base}_prefer_Object_nogo.txt"
-        cat "${obj_evfile}" > "${outfile}"
-        awk '{if(NF>=3){$3=-1*$3; print $1, $2, $3}else{print}}' "${face_evfile}" >> "${outfile}"
-
-        # Preferred Face: face as-is + object with negated intensity
-        outfile="${ev_dir}/${run_base}_prefer_Face_nogo.txt"
-        cat "${face_evfile}" > "${outfile}"
-        awk '{if(NF>=3){$3=-1*$3; print $1, $2, $3}else{print}}' "${obj_evfile}" >> "${outfile}"
+        concat_lr \
+            "${ev_dir}/${run_base}_CorrectrejectFaceRight_EV.txt" \
+            "${ev_dir}/${run_base}_CorrectrejectFaceLeft_EV.txt" \
+            "${ev_dir}/${run_base}_CorrectrejectFace.txt"
     done
 done

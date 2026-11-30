@@ -4,8 +4,8 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # After 2nd-level gPPI FEAT (.gfeat), create dummy reg/ at each subject's 2nd-level
-# .gfeat root for 3rd-level FEAT (inputtype 1 + copeN.feat inputs). PPI_FFA uses
-# cope 3; PPI_LOC uses cope 4.
+# .gfeat root for 3rd-level FEAT (inputtype 1 + copeN.feat inputs). Both PPI_FFA
+# and PPI_LOC use cope 4 (ppi_pref_gt_nonpref).
 #
 # Run after 07_run_PPI_2nd_level_Replay.sh; before 09_make_fsf_files_3rdlevel.sh.
 #
