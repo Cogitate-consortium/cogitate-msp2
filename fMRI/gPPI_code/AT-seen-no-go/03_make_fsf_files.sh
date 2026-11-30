@@ -15,6 +15,9 @@ GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/AT-seen-no-go"
 FSF_TEMPLATE_DIR="${GPPI_CODE_ROOT}/fsf_templates"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 FMRIPREP_ROOT="${BIDS_ROOT}/derivatives/fmriprep"
+TIMECOURSE_ROOT="${BIDS_ROOT}/derivatives/gppi_timecourse"
+# Must match set fmri(ndelete) in 1st-level FSF and 02 fslroi of the seed BOLD.
+NDELETE=3
 
 if [ ! -f "$SUBJECT_CSV" ]; then
     echo "ERROR: subject CSV not found: $SUBJECT_CSV" >&2
@@ -68,12 +71,16 @@ for subj in "${SUBJECTS[@]}"; do
         echo "Creating first-level design file(s) for subject ${subj} analysis=${analysis}"
         template_fsf="${FSF_TEMPLATE_DIR}/sub-PXX_ses-V2_task-Replay_run-X_analysis-1stGLM_${analysis}-MNI152NLin2009cAsym.fsf"
 
+        seed="FFA"
+        [ "$analysis" = "PPI_LOC" ] && seed="LOC"
+
         for i_run in "${RUNS[@]}"; do
             run_base="${subj}_ses-V2_task-Replay_run-${i_run}"
             fsf_name="${run_base}_analysis-1stGLM_${analysis}-MNI152NLin2009cAsym.fsf"
             fsf_tmp="${fsf_dir}/${fsf_name%.fsf}_.fsf"
             fsf_out="${fsf_dir}/${fsf_name}"
             nifti_file="${FMRIPREP_ROOT}/${subj_id}/ses-V2/func/${subj_id}_ses-V2_task-Replay_run-${i_run}_space-MNI152NLin2009cAsym_desc-preproc_bold.nii.gz"
+            seed_ts="${TIMECOURSE_ROOT}/${subj_id}/${subj_id}_ses-V2_task-Replay_run-${i_run}_timecourse_${seed}.txt"
 
             sed "s/sub-PXX/sub-${subj}/g" "$template_fsf" > "$fsf_tmp"
             sed "s/run-X/run-${i_run}/g" "$fsf_tmp" > "$fsf_out"
@@ -81,6 +88,15 @@ for subj in "${SUBJECTS[@]}"; do
 
             NO_VOLUMES=$(fslhd "$nifti_file" | awk '/^dim4/ {print $2; exit}')
             sed -i "s!set fmri(npts) XXX_NTPS!set fmri(npts) ${NO_VOLUMES}!g" "$fsf_out"
+            if [[ "$NO_VOLUMES" =~ ^[0-9]+$ ]] && [ -f "$seed_ts" ]; then
+                expected_ts=$((NO_VOLUMES - NDELETE))
+                ts_rows=$(grep -c '[^[:space:]]' "$seed_ts" || true)
+                if [ "$ts_rows" -ne "$expected_ts" ]; then
+                    echo "ERROR: ${seed_ts} has ${ts_rows} rows, expected npts-ndelete=${expected_ts} (npts=${NO_VOLUMES})" >&2
+                    rm -f "$fsf_out"
+                    continue
+                fi
+            fi
         done
     done
 done

@@ -37,7 +37,8 @@ set fmri(tr) 1.500000
 # Total volumes
 set fmri(npts) XXX_NTPS
 
-# Delete volumes
+# Delete volumes (dummy scans still in fMRIPrep BOLD). Seed 1-column EVs
+# must have npts-ndelete rows (02 fslroi before fslmeants).
 set fmri(ndelete) 3
 
 # Perfusion tag/control order

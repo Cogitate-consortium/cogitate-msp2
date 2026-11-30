@@ -310,6 +310,7 @@ cd "${CODE_PATH}/gPPI_code/dAT-seen"
 bash 01_create_ev_files.sh
 
 # 2. Input: seed masks, fMRIPrep BOLD → Output: gppi_timecourse/sub-{code}/*_timecourse_{FFA,LOC}.txt
+#    (npts − 3 rows: drops dummy volumes to match fmri(ndelete))
 bash 02_make_timecourse_files.sh
 
 # 3. Input: templates, EVs, timecourses, confounds → Output: dAT-seen/fsf_files/1st_level/*.fsf
@@ -373,15 +374,15 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh
 
 FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
 
-Re-run **01** then **03–11** after pulling this model. Seed timecourses (02) can be reused. FEAT will not overwrite completed directories — reset first:
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 now drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`).
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-go"
 
 bash 00_reset_for_rerun.sh            # dry-run
-bash 00_reset_for_rerun.sh --execute  # delete old FEAT, FSFs, job markers (keeps 02)
+bash 00_reset_for_rerun.sh --with-timecourses --execute
 bash 01_create_ev_files.sh          # L/R Hits → *_HitFace.txt, *_HitObject.txt
-bash 02_make_timecourse_files.sh    # Replay-run seed timecourses (unchanged)
+bash 02_make_timecourse_files.sh    # Replay-run seed timecourses (npts − 3 rows)
 bash 03_make_fsf_files.sh
 bash 04_run_PPI_1st_level.sh
 bash 05_create_identity_reg_for_2nd_lvl.sh
@@ -407,7 +408,7 @@ Same preferred-vs-non-preferred FFA/LOC PPI as §6a, for **AT-seen-no-go** (task
 cd "${CODE_PATH}/gPPI_code/AT-seen-no-go"
 
 bash 01_create_ev_files.sh          # CorrectrejectFace/Object → *_prefer_{Face,Object}_nogo.txt
-bash 02_make_timecourse_files.sh
+bash 02_make_timecourse_files.sh    # Replay seed timecourses (npts − 3; shared with AT-seen-go)
 bash 03_make_fsf_files.sh
 bash 04_run_PPI_1st_level.sh
 bash 05_create_identity_reg_for_2nd_lvl.sh

@@ -5,6 +5,8 @@
 # 3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps.
 # Does **not** delete seed masks, Replay seed timecourses, or Hit EV files
 # unless you pass --with-timecourses (Replay timecourse txt + 02 job markers only).
+# Use --with-timecourses after the dummy-volume trim in 02: old untrimmed
+# timecourses are 3 rows too long and must be regenerated.
 #
 # Default is dry-run. Pass --execute to delete.
 #
@@ -41,6 +43,7 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
   (default)           print what would be deleted
   --execute           actually delete
   --with-timecourses  also remove Replay FFA/LOC seed timecourses and 02 job markers
+                      (required after the dummy-volume trim in 02)
   -h, --help          this message
 
 Kept by default: gppi_seeds/, Replay timecourses (02), HitFace/HitObject EV files.

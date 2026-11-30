@@ -8,16 +8,16 @@ Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL 
 
 `fsf_files/` and `job_files/` stay in **this** folder.
 
-After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses (02) can be reused. Re-run 01 then 03–11:
+After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Re-run 01 then 02–11:
 
 ```bash
 bash 00_reset_for_rerun.sh            # dry-run
-bash 00_reset_for_rerun.sh --execute
+bash 00_reset_for_rerun.sh --with-timecourses --execute
 ```
 
 ## Setup
 
-FSL (`feat`, `fslmeants`, `fslhd`, `fslstats`) must already be on `PATH`. There is no `module load` requirement.
+FSL (`feat`, `fslmeants`, `fslroi`, `fslnvols`, `fslhd`, `fslstats`) must already be on `PATH`. There is no `module load` requirement.
 
 ```bash
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids   # adjust

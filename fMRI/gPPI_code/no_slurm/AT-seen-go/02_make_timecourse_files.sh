@@ -4,6 +4,8 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # Local (no Slurm) per-run fslmeants jobs (see job_templates/make_timecourse_files.sh).
+# Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
+# Re-run requires deleting 02 .run markers (00_reset_for_rerun.sh --with-timecourses).
 #"""
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -78,6 +78,8 @@ rewrite_regstandard() {
     fi
 }
 
+# Must match set fmri(ndelete) in 1st-level FSF and 02 fslroi of the seed BOLD.
+NDELETE=3
 declare -a RUNS=(1 2 3 4)
 declare -a ANALYSES=(PPI_LOC PPI_FFA)
 n_written=0
@@ -134,6 +136,12 @@ for subj in "${SUBJECTS[@]}"; do
             NO_VOLUMES=$(fslhd "$nifti_file" | awk '/^dim4/ {print $2; exit}')
             if ! [[ "$NO_VOLUMES" =~ ^[0-9]+$ ]]; then
                 skip_1st "could not read npts from ${nifti_file}"
+                continue
+            fi
+            expected_ts=$((NO_VOLUMES - NDELETE))
+            ts_rows=$(grep -c '[^[:space:]]' "$seed_ts" || true)
+            if [ "$ts_rows" -ne "$expected_ts" ]; then
+                skip_1st "seed ts has ${ts_rows} rows, expected npts-ndelete=${expected_ts} (npts=${NO_VOLUMES})"
                 continue
             fi
 

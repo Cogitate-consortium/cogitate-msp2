@@ -6,6 +6,8 @@
 #"""
 
 # Submits per-run fslmeants jobs via Slurm (see slurm_templates/make_timecourse_files.sh).
+# Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
+# Delete existing 02 .run markers (and old timecourse txt) before re-extracting.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"
