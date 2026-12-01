@@ -9,7 +9,9 @@
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
 # TIMECOURSE_OK / in-flight markers are skipped; failed markers are retried.
 # Reset OK timecourses with 00_reset_for_rerun.sh --with-timecourses.
-# dAT-seen is the only writer of task-VG timecourses (no flock).
+# Official and no_slurm dAT-seen share derivatives/gppi_timecourse/ task-VG
+# files; 02 flock-serializes overlapping jobs. Do not run 00 --with-timecourses
+# while the other dAT-seen 02 is running.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"

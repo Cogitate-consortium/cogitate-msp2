@@ -307,7 +307,7 @@ FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed wi
 
 A run is included only if both psych EVs have real events. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. dAT-seen is the only writer of `task-VG` files under `derivatives/gppi_timecourse/`.
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/dAT-seen/` and `gPPI_code/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/dAT-seen"

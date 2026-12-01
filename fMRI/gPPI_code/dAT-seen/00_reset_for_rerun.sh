@@ -8,7 +8,8 @@
 # and unused *_prefer_{Face,Object}.txt EV files.
 # Does **not** delete seed masks, VG seed timecourses, or probedSeen EV files
 # unless you pass --with-timecourses (VG timecourse txt + this pipeline's
-# 02 job markers only; dAT-seen is the only writer of task-VG timecourses).
+# 02 job markers, plus no_slurm dAT-seen 02 markers — those pipelines share
+# derivatives/gppi_timecourse task-VG files).
 # Use --with-timecourses after the dummy-volume trim in 02: old untrimmed
 # timecourses are 3 rows too long and must be regenerated.
 #
@@ -23,8 +24,9 @@
 #     Same paths as the dry-run, actually deleted. Seed masks, VG
 #     timecourses, and probedSeen EV files stay.
 #   bash 00_reset_for_rerun.sh --with-timecourses --execute
-#     Also delete VG FFA/LOC seed timecourse txt files and this pipeline's
-#     02 job markers. Then re-run 02 before 03.
+#     Also delete VG FFA/LOC seed timecourse txt files and 02 job markers
+#     (this pipeline and gPPI_code/no_slurm/dAT-seen; they share
+#     derivatives/gppi_timecourse). Then re-run 02 before 03.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"
@@ -59,8 +61,9 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
 
   (default)           print what would be deleted
   --execute           actually delete
-  --with-timecourses  also remove VG FFA/LOC seed timecourses and this
-                      pipeline's 02 job markers
+  --with-timecourses  also remove VG FFA/LOC seed timecourses and 02 job
+                      markers (this pipeline and no_slurm dAT-seen; shared
+                      task-VG txt files)
   -h, --help          this message
 
 Kept by default: gppi_seeds/, VG timecourses (02), probedSeenFace/probedSeenObject EV files.
@@ -168,6 +171,15 @@ _collect_targets() {
         while IFS= read -r p; do
             TARGETS+=("$p")
         done < <(find "$TIMECOURSE_ROOT" -type f -name 'sub-*_ses-V2_task-VG_run-*_timecourse_*.txt')
+        for sibling in \
+            "${CODE_PATH}/gPPI_code/dAT-seen/job_files/make_timecourse_files" \
+            "${CODE_PATH}/gPPI_code/no_slurm/dAT-seen/job_files/make_timecourse_files"
+        do
+            [ "$sibling" = "${JOB_FILES_ROOT}/make_timecourse_files" ] && continue
+            if [ -d "$sibling" ]; then
+                TARGETS+=("$sibling")
+            fi
+        done
     fi
 }
 
@@ -192,7 +204,7 @@ else
     echo "mode=DRY-RUN (pass --execute to delete)"
 fi
 if [ "$WITH_TIMECOURSES" -eq 1 ]; then
-    echo "timecourses=WILL REMOVE VG seed txt + this pipeline's 02 markers"
+    echo "timecourses=WILL REMOVE VG seed txt + official/no_slurm dAT-seen 02 markers"
 else
     echo "timecourses=keep (pass --with-timecourses to also reset 02)"
 fi
