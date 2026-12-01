@@ -16,9 +16,10 @@ pipeline folders (e.g. ``activation/job_files/run_activation_2nd_level`` when
 pipelines can be resubmitted. Use ``--no-job-files`` to only delete FEAT dirs.
 
 For some analyses, non-FEAT derivative trees under ``.../`` are also
-removed (e.g. ``gppi_timecourse`` for gPPI 1st level, ``evc_rois`` for EVC).
-Legacy ``*_timecourse_*.txt`` files under ``gppi_seeds`` are removed when clearing
-gPPI 1st-level outputs.
+removed (e.g. ``evc_rois`` for EVC). Legacy ``*_timecourse_*.txt`` files under
+``gppi_seeds`` are removed when clearing any gPPI 1st-level outputs. Seed
+timecourses under ``gppi_timecourse/`` are not deleted here (shared by AT
+pipelines; use each pipeline's ``00_reset_for_rerun.sh --with-timecourses``).
 
 For ``--analysis EVC`` (or ``all``), also removes EVCLoc pipeline artifacts:
 ``logfilechecks/*EVCLoc*``, ``regressoreventfiles/.../*EVCLoc*``, BIDS
@@ -59,7 +60,7 @@ _ACTIVATION_GROUP_GFEAT = re.compile(
 # fslFeat top-level folder -> directory under code root containing job_files/
 CODE_SUBDIR_BY_FSLFEAT_ANALYSIS: dict[str, str] = {
     "activation": "activation",
-    "gPPI": "gPPI_code/dAT-seen",
+    "gPPI_dAT-seen": "gPPI_code/dAT-seen",
     "gPPI_AT-seen-go": "gPPI_code/AT-seen-go",
     "gPPI_AT-seen-no-go": "gPPI_code/AT-seen-no-go",
     "FIR": "FIR",
@@ -83,7 +84,7 @@ JOB_SUBDIRS_BY_ANALYSIS_LEVEL: dict[str, dict[str, tuple[str, ...]]] = {
             "job_files/create_identity_reg_for_3rd_lvl",
         ),
     },
-    "gPPI": {
+    "gPPI_dAT-seen": {
         "1st": (
             "job_files/run_PPI_1st_level",
             "job_files/make_timecourse_files",
@@ -162,7 +163,6 @@ JOB_SUBDIRS_BY_ANALYSIS_LEVEL: dict[str, dict[str, tuple[str, ...]]] = {
 
 # Non-FEAT derivative directory names under .../ (sibling of fslFeat).
 EXTRA_DERIV_DIRS_BY_ANALYSIS_LEVEL: dict[str, dict[str, tuple[str, ...]]] = {
-    "gPPI": {"1st": ("gppi_timecourse",)},
     "EVC": {"1st": ("evc_rois",)},
 }
 
@@ -244,7 +244,7 @@ def infer_code_root(fslfeat_root: Path) -> Path:
 
 
 def extra_deriv_dirs_for_analysis(feat_analysis: str, level: str) -> tuple[str, ...]:
-    """Directory names under  (e.g. gppi_timecourse)."""
+    """Directory names under derivatives/ (e.g. evc_rois)."""
     entry = EXTRA_DERIV_DIRS_BY_ANALYSIS_LEVEL.get(feat_analysis)
     if not entry:
         return ()
@@ -400,7 +400,7 @@ def collect_extra_derivative_targets(
             if p not in seen and p.is_dir():
                 seen.add(p)
                 targets.append(p)
-        if analysis == "gPPI" and level_matches_gppi_legacy_timecourses(level):
+        if analysis.startswith("gPPI") and level_matches_gppi_legacy_timecourses(level):
             seeds = deriv_root / "gppi_seeds"
             if seeds.is_dir():
                 for f in sorted(seeds.rglob("*_timecourse_*.txt")):
@@ -528,7 +528,8 @@ def main() -> int:
         metavar="NAME",
         default=[],
         help=(
-            "Top-level folder under fslFeat (e.g. activation, gPPI, FIR, EVC, glm, group). "
+            "Top-level folder under fslFeat (e.g. activation, gPPI_dAT-seen, "
+            "gPPI_AT-seen-go, FIR, EVC, glm, group). "
             "Repeat or use commas. Use 'all' for every non-sub-* folder. "
             "See also --list-analyses."
         ),
@@ -569,7 +570,7 @@ def main() -> int:
         "--no-extra-derivatives",
         action="store_true",
         help=(
-            "Do not remove non-FEAT derivative trees (gppi_timecourse, evc_rois), "
+            "Do not remove non-FEAT derivative trees (evc_rois), "
             "EVCLoc regressors/logfilechecks/events, or legacy gppi_seeds timecourses"
         ),
     )

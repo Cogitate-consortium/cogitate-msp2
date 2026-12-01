@@ -16,17 +16,19 @@ For each selected analysis this tool can:
 Does **not** delete ``.feat`` / ``.gfeat`` trees — use ``delete_fslfeat_derivatives.py``
 for that.
 
-Supported ``--analysis`` values: ``activation``, ``gPPI``, ``gPPI_AT-seen-go``,
-``gPPI_AT-seen-no-go``, ``FIR``, or ``all``
+Supported ``--analysis`` values: ``activation``, ``gPPI_dAT-seen``,
+``gPPI_AT-seen-go``, ``gPPI_AT-seen-no-go``, ``FIR``, or ``all``
 (intersection with folders under fslFeat that support identity reg).
-Not supported: ``glm``, ``group``, ``EVC``.
+Not supported: ``glm``, ``group``, ``EVC``. A leftover ``fslFeat/gPPI/`` folder
+is not in this list; use ``00_reset_for_rerun.sh`` or
+``delete_fslfeat_derivatives.py --analysis gPPI`` for those trees.
 
 Default is dry-run. Pass ``--execute`` to apply changes.
 
 Examples::
 
     python delete_identity_reg.py --analysis activation --subject SC108
-    python delete_identity_reg.py --analysis gPPI --execute
+    python delete_identity_reg.py --analysis gPPI_dAT-seen --execute
     python delete_identity_reg.py --analysis FIR --execute
     python delete_identity_reg.py --analysis all --execute
 
@@ -54,7 +56,7 @@ from delete_fslfeat_derivatives import (
 
 IDENTITY_REG_ANALYSES: tuple[str, ...] = (
     "activation",
-    "gPPI",
+    "gPPI_dAT-seen",
     "gPPI_AT-seen-go",
     "gPPI_AT-seen-no-go",
     "FIR",
@@ -187,7 +189,7 @@ def feat_matches_identity_analysis(feat_dir: Path, analysis: str) -> bool:
     """Extra basename checks beyond feat_matches_level(..., '1st')."""
     name = feat_dir.name
     namel = name.lower()
-    if analysis in ("gPPI", "gPPI_AT-seen-go", "gPPI_AT-seen-no-go"):
+    if analysis in ("gPPI_dAT-seen", "gPPI_AT-seen-go", "gPPI_AT-seen-no-go"):
         return bool(_GPPI_1ST_BASENAME.search(name))
     if analysis == "FIR":
         return (
@@ -350,7 +352,7 @@ def main() -> int:
     p = argparse.ArgumentParser(
         description=(
             "Reset identity reg in run-level 1st-level .feat dirs and clear "
-            "create_identity_reg job markers (activation, gPPI, FIR)."
+            "create_identity_reg job markers (activation, gPPI_*, FIR)."
         )
     )
     p.add_argument(
@@ -365,7 +367,8 @@ def main() -> int:
         metavar="NAME",
         default=[],
         help=(
-            "fslFeat folder: activation, gPPI, FIR. "
+            "fslFeat folder: activation, gPPI_dAT-seen, gPPI_AT-seen-go, "
+            "gPPI_AT-seen-no-go, FIR. "
             "Repeat or comma-separate. Omit with no 'all' to process all supported "
             "folders present. Use 'all' for every supported analysis under fslFeat."
         ),

@@ -4,7 +4,8 @@
 # Removes previous FEAT trees, generated FSFs, job markers (except 02 by default),
 # 3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps.
 # Also removes the pre-namespace leftovers fslFeat/gPPI/, derivatives/bf/{FFA,LOC},
-# and derivatives/gppi/2nd_lvl/.
+# leftover FFA_/LOC_ ROI CSVs in derivatives/bf/, derivatives/gppi/2nd_lvl/,
+# and unused *_prefer_{Face,Object}.txt EV files.
 # Does **not** delete seed masks, VG seed timecourses, or probedSeen EV files
 # unless you pass --with-timecourses (VG timecourse txt + this pipeline's
 # 02 job markers only; dAT-seen is the only writer of task-VG timecourses).
@@ -40,10 +41,12 @@ JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files"
 REPORT_3RD_DIR="${GPPI_CODE_ROOT}/3rd level report"
 TIMECOURSE_ROOT="${BIDS_ROOT}/derivatives/gppi_timecourse"
 GPPI_DERIV="${BIDS_ROOT}/derivatives/gppi"
-BF_DIR="${BIDS_ROOT}/derivatives/bf/dAT-seen"
-BF_DIR_LEGACY_FFA="${BIDS_ROOT}/derivatives/bf/FFA"
-BF_DIR_LEGACY_LOC="${BIDS_ROOT}/derivatives/bf/LOC"
+BF_ROOT="${BIDS_ROOT}/derivatives/bf"
+BF_DIR="${BF_ROOT}/dAT-seen"
+BF_DIR_LEGACY_FFA="${BF_ROOT}/FFA"
+BF_DIR_LEGACY_LOC="${BF_ROOT}/LOC"
 GPPI_2ND_LEGACY="${GPPI_DERIV}/2nd_lvl"
+EV_FILES_ROOT="${BIDS_ROOT}/derivatives/regressoreventfiles"
 
 EXECUTE=0
 WITH_TIMECOURSES=0
@@ -61,6 +64,7 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
   -h, --help          this message
 
 Kept by default: gppi_seeds/, VG timecourses (02), probedSeenFace/probedSeenObject EV files.
+Removed leftovers: old prefer_Face/prefer_Object EVs and FFA_/LOC_ CSVs in derivatives/bf/.
 FEAT will not overwrite existing .feat/.gfeat dirs; this script removes them.
 EOF
 }
@@ -140,6 +144,24 @@ _collect_targets() {
             -name 'gppi_dAT-seen_evc_*' -o \
             -name 'gppi_dAT-seen_evc_averaging_inclusion_report.txt' \
             \) )
+    fi
+
+    if [ -d "$BF_ROOT" ]; then
+        while IFS= read -r p; do
+            TARGETS+=("$p")
+        done < <(find "$BF_ROOT" -maxdepth 1 -type f \( \
+            -name 'FFA_*_roi_summary.csv' -o \
+            -name 'LOC_*_roi_summary.csv' \
+            \))
+    fi
+
+    if [ -d "$EV_FILES_ROOT" ]; then
+        while IFS= read -r p; do
+            TARGETS+=("$p")
+        done < <(find "$EV_FILES_ROOT" -type f \( \
+            -name '*_prefer_Face.txt' -o \
+            -name '*_prefer_Object.txt' \
+            \))
     fi
 
     if [ "$WITH_TIMECOURSES" -eq 1 ] && [ -d "$TIMECOURSE_ROOT" ]; then

@@ -239,9 +239,19 @@ def infer_rerun_step(
         rules.extend(
             [
                 (
-                    r"\[event EV\]|prefer_Face|prefer_Object",
+                    r"\[event EV\] no real events",
+                    "gPPI_code/dAT-seen/03_make_fsf_files.sh",
+                    "Run excluded: no seen-face or no seen-object events. Expected; do not re-run 01.",
+                ),
+                (
+                    r"\[event EV\] missing (probedSeenFace|probedSeenObject)|upstream probedSeen",
                     "gPPI_code/dAT-seen/01_create_ev_files.sh",
-                    "Regenerate gPPI event files, then rerun downstream steps.",
+                    "Regenerate concatenated probedSeen EV files, then rerun downstream steps.",
+                ),
+                (
+                    r"\[event EV\]",
+                    "logfiles_and_checks/exp2_fMRI_logfile_extraction_and_checks.py",
+                    "Missing upstream VG event files; regenerate from logfiles, then 01 if probedSeen concatenates are missing.",
                 ),
                 (
                     r"\[timecourse|02_make_timecourse_files",
