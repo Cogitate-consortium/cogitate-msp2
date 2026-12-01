@@ -9,6 +9,8 @@
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
 # TIMECOURSE_OK / in-flight markers are skipped; failed markers are retried.
 # Reset OK timecourses with 00_reset_for_rerun.sh --with-timecourses.
+# Replay go and no-go share derivatives/gppi_timecourse/; 02 flock-serializes
+# overlapping jobs. Do not run 00 --with-timecourses while the other 02 is running.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"

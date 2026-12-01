@@ -7,8 +7,9 @@
 # 05_create_identity_reg_for_2nd_lvl.sh.
 #
 # Builds a per-subject FSF including only successfully completed 1st-level
-# runs (report.html OK + identity reg). Writes one combined run-inclusion
-# report under job_files/run_PPI_2nd_level/.
+# runs that still have a current 03 FSF (report.html OK + identity reg +
+# four copes). Writes one combined run-inclusion report under
+# job_files/run_PPI_2nd_level/.
 #
 # Usage: bash 07_run_PPI_2nd_level_Replay.sh
 
@@ -92,7 +93,8 @@ prepare_fsf_for_good_runs() {
     local submit_status="${5:-pending}"
     local feat_suffix="analysis-1stGLM_${analysis}-MNI152NLin2009cAsym"
 
-    FSLFEAT_ROOT="$FSLFEAT_ROOT" FEAT_SUFFIX="$feat_suffix" MAX_RUNS="$MAX_RUNS" \
+    FSLFEAT_ROOT="$FSLFEAT_ROOT" FSF_FILES_ROOT="$FSF_FILES_ROOT" \
+        FEAT_SUFFIX="$feat_suffix" MAX_RUNS="$MAX_RUNS" \
         RUNS_REPORT="$RUNS_REPORT" SUBMIT_STATUS="$submit_status" \
         PATCH_SECOND_LEVEL_FSF_PY="${CODE_PATH}/glm/patch_second_level_fsf.py" \
         python3 - "$subj" "$analysis" "$base_fsf" "$patched_fsf" <<'PY'
@@ -108,6 +110,7 @@ runs_report = Path(os.environ["RUNS_REPORT"])
 submit_status = os.environ.get("SUBMIT_STATUS", "pending")
 
 feat_root = Path(os.environ["FSLFEAT_ROOT"])
+fsf_root = Path(os.environ["FSF_FILES_ROOT"])
 feat_suffix = os.environ["FEAT_SUFFIX"]
 max_runs = int(os.environ["MAX_RUNS"])
 
@@ -120,8 +123,13 @@ for run in range(1, max_runs + 1):
         feat_root / "gPPI_AT-seen-go" / subj_id
         / f"{subj_id}_ses-V2_task-Replay_run-{run}_{feat_suffix}.feat"
     )
+    fsf_1st = (
+        fsf_root / subj / f"{subj}_ses-V2_task-Replay_run-{run}_{feat_suffix}.fsf"
+    )
     reason = None
-    if not feat_path.is_dir():
+    if not fsf_1st.is_file():
+        reason = "no current 1st-level FSF (03 skipped or not generated)"
+    elif not feat_path.is_dir():
         reason = "missing feat dir"
     elif not (feat_path / "report.html").is_file():
         reason = "missing report.html"

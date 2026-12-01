@@ -304,7 +304,7 @@ set feat_files(4) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivat
 set fmri(confoundevs) 0
 
 # EV 1 title
-set fmri(evtitle1) "AT-seen-go"
+set fmri(evtitle1) "AT-seen-no-go"
 
 # Basic waveform shape (EV 1)
 # 0 : Square

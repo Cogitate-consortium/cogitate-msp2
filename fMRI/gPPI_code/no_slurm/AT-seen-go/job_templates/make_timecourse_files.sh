@@ -76,6 +76,16 @@ set +e
   expected=$((nvols - NDELETE))
   echo "expected_seed_rows=${expected}"
 
+  # Serialize go / no-go 02 jobs that share derivatives/gppi_timecourse/.
+  lock="${TS_LOC%_LOC.txt}.lock"
+  exec 200>"${lock}" || exit 1
+  if command -v flock >/dev/null 2>&1; then
+    flock 200 || exit 1
+    echo ">> acquired lock ${lock}"
+  else
+    echo ">> flock not in PATH; using temp+mv only (${lock})"
+  fi
+
   need_loc=1
   need_ffa=1
   if ts_matches "${TS_LOC}" "${expected}"; then
@@ -83,14 +93,12 @@ set +e
     need_loc=0
   elif [ -f "${TS_LOC}" ]; then
     echo ">> TS_LOC has $(ts_nrows "${TS_LOC}") rows (expected ${expected}); re-extracting"
-    rm -f "${TS_LOC}"
   fi
   if ts_matches "${TS_FFA}" "${expected}"; then
     echo ">> TS_FFA already has ${expected} rows, skipping"
     need_ffa=0
   elif [ -f "${TS_FFA}" ]; then
     echo ">> TS_FFA has $(ts_nrows "${TS_FFA}") rows (expected ${expected}); re-extracting"
-    rm -f "${TS_FFA}"
   fi
 
   if [ "${need_loc}" -eq 0 ] && [ "${need_ffa}" -eq 0 ]; then
@@ -108,18 +116,31 @@ set +e
     exit "${st}"
   fi
 
+  write_seed_ts() {
+    local out="$1" mask="$2" label="$3"
+    local tmp="${out}.tmp.$$"
+    rm -f "$tmp"
+    fslmeants -i "${trim}" -o "$tmp" -m "$mask"
+    local wst=$?
+    echo "fslmeants ${label} exit_code=${wst}"
+    if [ "${wst}" -ne 0 ]; then
+      rm -f "$tmp"
+      return "${wst}"
+    fi
+    if ! ts_matches "$tmp" "${expected}"; then
+      echo "ERROR: ${label} temp has $(ts_nrows "$tmp") rows, expected ${expected}"
+      rm -f "$tmp"
+      return 1
+    fi
+    mv -f "$tmp" "$out"
+  }
+
   exit_ts=0
   if [ "${need_loc}" -eq 1 ]; then
-    fslmeants -i "${trim}" -o "${TS_LOC}" -m "${SEED_LOC}"
-    st=$?
-    echo "fslmeants LOC exit_code=${st}"
-    [ "${st}" -eq 0 ] || exit_ts=${st}
+    write_seed_ts "${TS_LOC}" "${SEED_LOC}" "LOC" || exit_ts=$?
   fi
   if [ "${need_ffa}" -eq 1 ]; then
-    fslmeants -i "${trim}" -o "${TS_FFA}" -m "${SEED_FFA}"
-    st=$?
-    echo "fslmeants FFA exit_code=${st}"
-    [ "${st}" -eq 0 ] || exit_ts=${st}
+    write_seed_ts "${TS_FFA}" "${SEED_FFA}" "FFA" || exit_ts=$?
   fi
 
   rm -f "${trim}.nii.gz" "${trim}.nii"

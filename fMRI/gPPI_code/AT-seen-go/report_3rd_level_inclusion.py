@@ -293,6 +293,24 @@ def event_ev_file(bids_root: Path, sub_code: str, run: int, suffix: str) -> Path
     )
 
 
+def ev_has_events(path: Path) -> bool:
+    """True if a 3-column EV has at least one non-zero weight (same as 03 ev_has_events)."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                try:
+                    if float(parts[2]) != 0.0:
+                        return True
+                except ValueError:
+                    continue
+    except OSError:
+        return False
+    return False
+
+
 def first_level_feat(
     feat_root: Path, sub_code: str, run: int, analysis: str
 ) -> Path:
@@ -378,6 +396,8 @@ def trace_first_level_inputs(
                 lines.append("  [event EV] upstream Hit L/R files (examples):")
                 for p in missing_up[:4]:
                     lines.append(f"    - {p}")
+        elif not ev_has_events(psych_path):
+            lines.append(f"  [event EV] no real events in {psych_name}: {psych_path}")
 
     missing_events = [
         event_ev_file(bids_root, sub_code, run, suf)

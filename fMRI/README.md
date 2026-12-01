@@ -374,7 +374,9 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh
 
 FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 now drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`).
+A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
+
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 now drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`). Replay go and no-go write the same files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one pipeline while the other is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-go"
@@ -404,7 +406,9 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh
 
 Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); regenerate with 02 if those files are missing or still include dummy volumes.
+A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run. The §6d conjunction intersects cluster maps from those (possibly different) subject/run subsets.
+
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); regenerate with 02 if those files are missing or still include dummy volumes. 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` while the other pipeline’s 02 is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-no-go"

@@ -7,6 +7,8 @@
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).
 # TIMECOURSE_OK / in-flight markers are skipped; failed markers are retried.
 # Reset OK timecourses with 00_reset_for_rerun.sh --with-timecourses.
+# Replay go and no-go share derivatives/gppi_timecourse/; 02 flock-serializes
+# overlapping jobs. Do not run 00 --with-timecourses while the other 02 is running.
 # Concurrent jobs: GPPI_NJOBS defaults to 16 here (fslroi/fslmeants are light).
 # 04/07/10 still default to 8. Override with e.g. GPPI_NJOBS=8 bash 02_...
 # Prints an ETA from TIMECOURSE_OK start/finish times and GPPI_NJOBS; refreshes

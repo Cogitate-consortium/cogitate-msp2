@@ -8,7 +8,7 @@ Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL 
 
 `fsf_files/` and `job_files/` stay in **this** folder.
 
-After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Re-run 01 then 02–11:
+After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Replay go and no-go share `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. A run is included only if both HitFace and HitObject have real events; 07 ignores a leftover `.feat` unless 03 still has a current FSF. Re-run 01 then 02–11:
 
 ```bash
 bash 00_reset_for_rerun.sh            # dry-run
