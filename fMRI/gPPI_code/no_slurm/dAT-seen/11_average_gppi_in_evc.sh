@@ -8,4 +8,4 @@
 # Usage: bash 11_average_gppi_in_evc.sh
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "${_SCRIPT_DIR}/run_average_gppi_in_evc.sh" "$@"
+exec bash "${_SCRIPT_DIR}/run_average_gppi_in_evc.sh" "$@"
