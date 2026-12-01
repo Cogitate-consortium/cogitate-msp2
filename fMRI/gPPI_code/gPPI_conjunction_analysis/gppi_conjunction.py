@@ -6,7 +6,7 @@ Preregistration (ver 5.9): after group random-effects gPPI with GRF cluster
 correction (cluster-forming one-sided p < 0.001 / z ≥ 3.1; cluster p < 0.05),
 perform a descriptive conjunction to test whether similar brain regions appear
 in all three seen conditions (esp. PFC for GNW). Run separately for FFA and LOC
-seeds (PPI maps: dAT-seen still cope3/cope4; AT-seen-go and AT-seen-no-go both cope4).
+seeds (PPI maps: all three conditions use cope4 = ppi_pref_gt_nonpref).
 
 Inputs: each condition's 3rd-level FEAT ``thresh_zstat1.nii.gz`` (cluster-
 thresholded). Falls back to ``cluster_mask_zstat1.nii.gz`` if needed.
@@ -54,8 +54,8 @@ THRESH_CANDIDATES = (
 
 CONDITION_SPECS: dict[str, dict[str, str]] = {
     "dAT-seen": {
-        "group_rel": "gPPI/group",
-        "FFA": f"N*_{SESSION}_task-VG_analysis-3rdGLM_PPI_FFA-{SPACE}_desc-cope3.gfeat",
+        "group_rel": "gPPI_dAT-seen/group",
+        "FFA": f"N*_{SESSION}_task-VG_analysis-3rdGLM_PPI_FFA-{SPACE}_desc-cope4.gfeat",
         "LOC": f"N*_{SESSION}_task-VG_analysis-3rdGLM_PPI_LOC-{SPACE}_desc-cope4.gfeat",
     },
     "AT-seen-go": {

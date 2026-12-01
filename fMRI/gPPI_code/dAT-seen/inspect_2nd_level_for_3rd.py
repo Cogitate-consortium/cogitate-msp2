@@ -2,7 +2,7 @@
 """
 Inspect gPPI 2nd-level FEAT outputs for problems that can yield all-zero 3rd-level maps.
 
-Checks per subject / analysis (PPI_FFA -> cope3.feat, PPI_LOC -> cope4.feat):
+Checks per subject / analysis (PPI_FFA and PPI_LOC -> cope4.feat, ppi_pref_gt_nonpref):
   - parent .gfeat/.feat exists with clean report.html (same gates as 09_make)
   - target copeN.feat exists
   - inner stats/cope1.nii.gz and varcope1.nii.gz present
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 _GLM_DIR = str(_REPO_ROOT / "glm")
 if _GLM_DIR not in sys.path:
     sys.path.insert(0, _GLM_DIR)
@@ -90,7 +90,7 @@ def report_ok(feat_dir: Path) -> bool:
 def parent_paths(feat_root: Path, sub_code: str, analysis: str) -> list[tuple[Path, str]]:
     subj_id = f"sub-{sub_code}"
     stem = f"{subj_id}_{SESSION}_task-VG_analysis-2ndGLM_{analysis}-{SPACE}"
-    base = feat_root / "gPPI" / subj_id
+    base = feat_root / "gPPI_dAT-seen" / subj_id
     return [(base / f"{stem}{ext}", ext) for ext in (".gfeat", ".feat")]
 
 

@@ -10,11 +10,13 @@ _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"
 # shellcheck source=../../demo_paths.sh
 source "${_CODE_ROOT}/demo_paths.sh"
 
+module load FSL 2>/dev/null || true
+
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/dAT-seen"
 FSF_TEMPLATE_DIR="${GPPI_CODE_ROOT}/fsf_templates"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
-LEGACY_FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
+TEMPLATE_BIDS_ROOT="/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids"
 
 if [ ! -f "$SUBJECT_CSV" ]; then
     echo "ERROR: subject CSV not found: $SUBJECT_CSV" >&2
@@ -77,8 +79,14 @@ for subj in "${SUBJECTS[@]}"; do
         fi
 
         sed -e "s/sub-PXX/${subj_id}/g" \
-            -e "s|${LEGACY_FSLFEAT_ROOT}|${FSLFEAT_ROOT}|g" \
+            -e "s|${TEMPLATE_BIDS_ROOT}|${BIDS_ROOT}|g" \
             "$template_fsf" > "$fsf_out"
+        if [ -n "${FSLDIR:-}" ]; then
+            _std="${FSLDIR}/data/standard/MNI152_T1_2mm_brain"
+            if [ -e "$_std" ] || [ -e "${_std}.nii.gz" ]; then
+                sed -i "s|set fmri(regstandard) \".*\"|set fmri(regstandard) \"${_std}\"|" "$fsf_out"
+            fi
+        fi
         n_written=$((n_written + 1))
     done
 

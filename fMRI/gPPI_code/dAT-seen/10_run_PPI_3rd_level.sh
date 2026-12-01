@@ -29,6 +29,8 @@ module load FSL 2>/dev/null || true
 
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/dAT-seen"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files/group"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_3rd_level"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/PPI_3rd_lvl.sh"
@@ -39,7 +41,7 @@ MAKE_INCLUSION_REPORT="${GPPI_CODE_ROOT}/make_3rd_level_inclusion_report.sh"
 INSPECT_PY="${GPPI_CODE_ROOT}/inspect_2nd_level_for_3rd.py"
 REPORT_3RD_DIR="${GPPI_CODE_ROOT}/3rd level report"
 
-export PYTHONPATH="${GPPI_CODE_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${GPPI_CODE_ROOT}:${CODE_PATH}/glm${PYTHONPATH:+:${PYTHONPATH}}"
 
 # shellcheck source=gppi_3rd_level.sh
 source "${GPPI_CODE_ROOT}/gppi_3rd_level.sh"
@@ -115,14 +117,14 @@ for analysis in "${ANALYSES[@]}"; do
     job_label="${analysis}_${cope_tag}"
 
     if [ ${#fsf_matches[@]} -eq 0 ]; then
-        echo "WARN: no FSF for ${analysis} ${cope_tag}; skipping (0 subjects in 08?)" >&2
+        echo "WARN: no FSF for ${analysis} ${cope_tag}; skipping (0 subjects in 09?)" >&2
         echo "      expected: ${fsf_glob}" >&2
         record_3rd_submission "$analysis" "$cope_tag" "" "no_fsf" >/dev/null
         n_missing_fsf=$((n_missing_fsf + 1))
         continue
     fi
     if [ ${#fsf_matches[@]} -gt 1 ]; then
-        echo "WARN: multiple FSFs for ${analysis} ${cope_tag}; skipping (re-run 08):" >&2
+        echo "WARN: multiple FSFs for ${analysis} ${cope_tag}; skipping (re-run 09):" >&2
         printf '      %s\n' "${fsf_matches[@]}" >&2
         record_3rd_submission "$analysis" "$cope_tag" "" "multiple_fsf" >/dev/null
         n_missing_fsf=$((n_missing_fsf + 1))
@@ -139,11 +141,14 @@ for analysis in "${ANALYSES[@]}"; do
     feat_log="${job_dir}/feat_${job_label}_3rd.log"
     slurm_out="${job_dir}/slurm_${job_label}_3rd_%j.out"
 
-    if [ -f "$run_marker" ]; then
+    if gppi_marker_is_complete_or_inflight "$run_marker"; then
         echo ">> ${analysis} ${cope_tag}: skipped (marker exists)"
         record_3rd_submission "$analysis" "$cope_tag" "$fsf_file" "skipped_marker" >/dev/null
         n_skipped=$((n_skipped + 1))
         continue
+    fi
+    if [ -f "$run_marker" ]; then
+        echo ">> ${analysis} ${cope_tag}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
     fi
 
     _meta_tmp="$(mktemp)"
@@ -219,7 +224,7 @@ echo ">> 3rd-level summary: submitted=${n_submitted} skipped=${n_skipped} missin
 echo ">> 2nd-level inspect report: ${REPORT_3RD_DIR}/inspect_2nd_level_report.txt"
 echo ">> submission inclusion report: ${SUBMISSION_REPORT}"
 if [ -f "$INCLUSION_REPORT" ]; then
-    echo ">> 08 inclusion report (source): ${INCLUSION_REPORT}"
+    echo ">> 09 inclusion report (source): ${INCLUSION_REPORT}"
 fi
 
 if [ -f "$MAKE_INCLUSION_REPORT" ]; then

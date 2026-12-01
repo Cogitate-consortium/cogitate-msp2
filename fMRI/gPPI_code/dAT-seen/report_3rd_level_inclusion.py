@@ -32,14 +32,16 @@ SPACE = "MNI152NLin2009cAsym"
 MAX_RUNS = 8
 FILTER_COL = "SYNCHRONY_min_seen"
 
-PREFER_EV = {
-    "PPI_FFA": "prefer_Face.txt",
-    "PPI_LOC": "prefer_Object.txt",
-}
+PSYCH_EV = (
+    "probedSeenFace.txt",
+    "probedSeenObject.txt",
+)
 
 GPPI_EVENT_SUFFIXES = (
     "probedUnseenObjectLeft_EV.txt",
     "probedUnseenObjectRight_EV.txt",
+    "probedUnseenFaceLeft_EV.txt",
+    "probedUnseenFaceRight_EV.txt",
     "probedFalsealarmNoneLeft_EV.txt",
     "probedFalsealarmNoneRight_EV.txt",
     "unprobedFaceLeft_EV.txt",
@@ -50,7 +52,7 @@ GPPI_EVENT_SUFFIXES = (
     "unprobedNoneRight_EV.txt",
 )
 
-PREFER_UPSTREAM_SUFFIXES = (
+UPSTREAM_LR_SUFFIXES = (
     "probedSeenFaceLeft_EV.txt",
     "probedSeenFaceRight_EV.txt",
     "probedSeenObjectLeft_EV.txt",
@@ -60,7 +62,7 @@ PREFER_UPSTREAM_SUFFIXES = (
 # Defaults match gPPI_code/dAT-seen/make_3rd_level_inclusion_report.sh (override via env or CLI).
 DEFAULT_BIDS_ROOT = str(_DP_BIDS)
 DEFAULT_CODE_ROOT = str(_DP_CODE)
-DEFAULT_GPPI_ROOT = f"{DEFAULT_CODE_ROOT}/gPPI_code/dAT-seen"
+DEFAULT_GPPI_ROOT = str(_Path(__file__).resolve().parent)
 DEFAULT_TIMECOURSE_ROOT = f"{DEFAULT_BIDS_ROOT}/derivatives/gppi_timecourse"
 
 
@@ -289,6 +291,24 @@ def event_ev_file(bids_root: Path, sub_code: str, run: int, suffix: str) -> Path
     )
 
 
+def ev_has_events(path: Path) -> bool:
+    """True if a 3-column EV has at least one non-zero weight (same as 03 ev_has_events)."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                try:
+                    if float(parts[2]) != 0.0:
+                        return True
+                except ValueError:
+                    continue
+    except OSError:
+        return False
+    return False
+
+
 def first_level_feat(
     feat_root: Path, sub_code: str, run: int, analysis: str
 ) -> Path:
@@ -296,8 +316,7 @@ def first_level_feat(
     suffix = f"analysis-1stGLM_{analysis}-{SPACE}"
     return (
         feat_root
-        / "gPPI"
-        / sub_id
+        / "gPPI_dAT-seen" / sub_id
         / f"{sub_id}_{SESSION}_task-VG_run-{run}_{suffix}.feat"
     )
 
@@ -308,7 +327,7 @@ def second_level_parent(
     sub_id = f"sub-{sub_code}"
     stem = f"{sub_id}_{SESSION}_task-VG_analysis-2ndGLM_{analysis}-{SPACE}"
     for ext in (".gfeat", ".feat"):
-        parent = feat_root / "gPPI" / sub_id / f"{stem}{ext}"
+        parent = feat_root / "gPPI_dAT-seen" / sub_id / f"{stem}{ext}"
         if parent.is_dir():
             return parent, ext
     return None, ""
@@ -362,20 +381,21 @@ def trace_first_level_inputs(
     if not conf_txt.is_file():
         lines.append(f"  [confound EV] missing: {conf_txt}")
 
-    prefer = PREFER_EV.get(analysis, "")
-    if prefer:
-        prefer_path = event_ev_file(bids_root, sub_code, run, prefer)
-        if not prefer_path.is_file():
-            lines.append(f"  [event EV] missing {prefer}: {prefer_path}")
+    for psych_name in PSYCH_EV:
+        psych_path = event_ev_file(bids_root, sub_code, run, psych_name)
+        if not psych_path.is_file():
+            lines.append(f"  [event EV] missing {psych_name}: {psych_path}")
             missing_up = [
                 event_ev_file(bids_root, sub_code, run, suf)
-                for suf in PREFER_UPSTREAM_SUFFIXES
+                for suf in UPSTREAM_LR_SUFFIXES
                 if not event_ev_file(bids_root, sub_code, run, suf).is_file()
             ]
             if missing_up:
-                lines.append("  [event EV] upstream for prefer_* (examples):")
+                lines.append("  [event EV] upstream probedSeen L/R files (examples):")
                 for p in missing_up[:4]:
                     lines.append(f"    - {p}")
+        elif not ev_has_events(psych_path):
+            lines.append(f"  [event EV] no real events in {psych_name}: {psych_path}")
 
     missing_events = [
         event_ev_file(bids_root, sub_code, run, suf)
@@ -495,7 +515,7 @@ def trace_second_level(
     if parent is None:
         lines.append(
             f"[2nd level] missing directory: "
-            f"{feat_root / 'gPPI' / sub_id}/{sub_id}_{SESSION}_task-VG_{gfeat_suffix}.gfeat"
+            f"{feat_root / 'gPPI_dAT-seen' / sub_id}/{sub_id}_{SESSION}_task-VG_{gfeat_suffix}.gfeat"
         )
         if run_marker.is_file():
             lines.append(f"  2nd-level job marker exists: {run_marker}")
@@ -645,20 +665,21 @@ def write_report(
             included_subs = [s for s, _ in section.included]
             for subj, reason, path in section.excluded:
                 code = subj.replace("sub-", "", 1)
-                excluded_map[code] = (reason, path)
+                if code not in excluded_map:
+                    excluded_map[code] = (reason, path)
             for subj, _ in section.included:
                 code = subj.replace("sub-", "", 1)
                 excluded_map.pop(code, None)
         else:
             lines.append(
                 f"## analysis={analysis}\tcope={cope_tag}\t"
-                "WARNING=no section in 08 inclusion report"
+                "WARNING=no section in 09 inclusion report"
             )
 
         for code in candidates:
             if code not in included_subs and code not in excluded_map:
                 excluded_map[code] = (
-                    "not listed in 08 inclusion report (filtered out or not processed)",
+                    "not listed in 09 inclusion report (filtered out or not processed)",
                     "",
                 )
 

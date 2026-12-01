@@ -31,7 +31,7 @@ DEFAULT_BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(_DP_BIDS)))
 BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(DEFAULT_BIDS_ROOT)))
 
 # Bayes Factor maps from 12_gppi_group_analysis_BF.py
-BF_ROOT = BIDS_ROOT / "derivatives" / "bf"
+BF_ROOT = BIDS_ROOT / "derivatives" / "bf" / "dAT-seen"
 FFA_BF_path = BF_ROOT / "FFA"
 LOC_BF_path = BF_ROOT / "LOC"
 

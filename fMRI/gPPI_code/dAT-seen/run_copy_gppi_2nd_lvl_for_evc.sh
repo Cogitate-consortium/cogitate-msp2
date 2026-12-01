@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy 2nd-level gPPI cope1/zstat1 maps (FFA cope3, LOC cope4) for EVC ROI tables.
+# Copy 2nd-level gPPI cope1/zstat1 maps (both seeds cope4) for EVC ROI tables.
 #
 # Usage:
 #   bash run_copy_gppi_2nd_lvl_for_evc.sh
@@ -15,7 +15,7 @@ set -euo pipefail
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/dAT-seen"
 FILTER_COL="${FILTER_COL:-SYNCHRONY_min_seen}"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
-DEST_DIR="${GPPI_2ND_LVL_DEST:-${BIDS_ROOT}/derivatives/gppi/2nd_lvl}"
+DEST_DIR="${GPPI_2ND_LVL_DEST:-${BIDS_ROOT}/derivatives/gppi/dAT-seen/2nd_lvl}"
 
 export PYTHONPATH="${GPPI_CODE_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 

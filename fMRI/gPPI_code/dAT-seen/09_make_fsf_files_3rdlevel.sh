@@ -4,9 +4,11 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # Build 3rd-level gPPI FSFs (inputtype 1: per-subject copeN.feat dirs) from completed
-# 2nd-level .gfeat dirs (SYNCHRONY_min_seen). PPI_FFA -> cope3.feat, PPI_LOC ->
-# cope4.feat. Only subjects with successful 2nd-level FEAT and the target copeN.feat
-# are included. Writes per-cope input lists and one combined inclusion report.
+# 2nd-level .gfeat dirs (SYNCHRONY_min_seen). Both PPI_FFA and PPI_LOC use
+# cope4.feat (ppi_pref_gt_nonpref). Group model has two one-sided contrasts
+# (group mean +1 and group mean negative −1) at the same z=3.1 / cluster p=0.05;
+# positive clusters are unchanged. Only subjects with successful 2nd-level FEAT,
+# the target copeN.feat, and a non-flat inner stats/cope1 are included.
 #
 # Run after 07_run_PPI_2nd_level_VG.sh and 08_create_identity_reg_for_3rd_lvl.sh;
 # before 10_run_PPI_3rd_level.sh.
@@ -18,12 +20,15 @@ _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"
 # shellcheck source=../../demo_paths.sh
 source "${_CODE_ROOT}/demo_paths.sh"
 
+module load FSL 2>/dev/null || true
+
 GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/dAT-seen"
 FSF_TEMPLATE_DIR="${GPPI_CODE_ROOT}/fsf_templates"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files/group"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 TEMPLATE_FSF="${FSF_TEMPLATE_DIR}/NXX_ses-V2_task-VG_analysis-3rdGLM_ANALYSISXX-MNI152NLin2009cAsym_desc-copeXX.fsf"
 INCLUSION_REPORT="${FSF_FILES_ROOT}/included_subjects_report.txt"
+TEMPLATE_BIDS_ROOT="/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids"
 
 # shellcheck source=gppi_3rd_level.sh
 source "${GPPI_CODE_ROOT}/gppi_3rd_level.sh"
@@ -31,12 +36,9 @@ ANALYSES=("${GPPI_3RD_ANALYSES[@]}")
 
 for _analysis in PPI_FFA PPI_LOC; do
     _cope="$(gppi_3rd_cope_for "$_analysis")" || exit 1
-    case "$_analysis" in
-        PPI_FFA) [ "$_cope" -eq 3 ] || { echo "ERROR: PPI_FFA must use cope 3, got ${_cope}" >&2; exit 1; } ;;
-        PPI_LOC) [ "$_cope" -eq 4 ] || { echo "ERROR: PPI_LOC must use cope 4, got ${_cope}" >&2; exit 1; } ;;
-    esac
+    [ "$_cope" -eq 4 ] || { echo "ERROR: ${_analysis} must use cope 4, got ${_cope}" >&2; exit 1; }
 done
-echo ">> 2nd-level cope mapping: PPI_FFA=cope3, PPI_LOC=cope4"
+echo ">> 2nd-level cope mapping: PPI_FFA=cope4, PPI_LOC=cope4 (ppi_pref_gt_nonpref)"
 
 if [ ! -f "$SUBJECT_CSV" ]; then
     echo "ERROR: subject CSV not found: $SUBJECT_CSV" >&2
@@ -76,8 +78,13 @@ FSF_FILES_ROOT="$FSF_FILES_ROOT" \
 TEMPLATE_FSF="$TEMPLATE_FSF" \
 INCLUSION_REPORT="$INCLUSION_REPORT" \
 GPPI_CODE_ROOT="$GPPI_CODE_ROOT" \
+BIDS_ROOT="$BIDS_ROOT" \
+TEMPLATE_BIDS_ROOT="$TEMPLATE_BIDS_ROOT" \
 python3 <<'PY'
 import os
+import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -92,8 +99,8 @@ report_path = Path(os.environ["INCLUSION_REPORT"])
 sys.path.insert(0, os.environ["GPPI_CODE_ROOT"])
 from gppi_3rd_level import ANALYSIS_COPE
 
-# PPI_FFA -> cope3 (ppi_FFA), PPI_LOC -> cope4 (ppi_LOC); must match gppi_3rd_level.sh
-REQUIRED_COPE = {"PPI_FFA": 3, "PPI_LOC": 4}
+# Both seeds pool 1st-level cope 4 (ppi_pref_gt_nonpref); must match gppi_3rd_level.sh
+REQUIRED_COPE = {"PPI_FFA": 4, "PPI_LOC": 4}
 if ANALYSIS_COPE != REQUIRED_COPE:
     print(
         f"ERROR: ANALYSIS_COPE must be {REQUIRED_COPE}, got {ANALYSIS_COPE}",
@@ -122,6 +129,23 @@ if not subjects:
     sys.exit(1)
 
 template_text = template_fsf.read_text(encoding="utf-8")
+_template_bids = os.environ.get("TEMPLATE_BIDS_ROOT", "")
+_bids_root = os.environ.get("BIDS_ROOT", "")
+if _template_bids and _bids_root:
+    template_text = template_text.replace(_template_bids, _bids_root)
+
+_fsl = os.environ.get("FSLDIR", "")
+if _fsl:
+    _std = str(Path(_fsl) / "data/standard/MNI152_T1_2mm_brain")
+    if Path(_std).exists() or Path(_std + ".nii.gz").exists():
+        template_text = re.sub(
+            r'set fmri\(regstandard\) ".*"',
+            f'set fmri(regstandard) "{_std}"',
+            template_text,
+            count=1,
+        )
+
+COPE_ABSMAX_THRESH = 1e-6
 
 
 def report_ok(feat_dir: Path) -> bool:
@@ -132,24 +156,46 @@ def report_ok(feat_dir: Path) -> bool:
     return "Error" not in text and "ERROR" not in text
 
 
+def inner_cope_status(cope_feat: Path):
+    """Return (ok, reason). Non-flat inner cope1 required when fslstats is available."""
+    inner = cope_feat / "stats" / "cope1.nii.gz"
+    if not inner.is_file():
+        return False, "missing inner stats/cope1.nii.gz"
+    fslstats = shutil.which("fslstats")
+    if not fslstats:
+        return True, None
+    try:
+        out = subprocess.check_output([fslstats, str(inner), "-R"], text=True)
+        parts = out.split()
+        lo, hi = float(parts[0]), float(parts[1])
+        absmax = max(abs(lo), abs(hi))
+    except (OSError, ValueError, IndexError, subprocess.CalledProcessError):
+        return False, "could not read inner cope1 stats"
+    if absmax < COPE_ABSMAX_THRESH:
+        return False, f"ZERO_OR_FLAT_INNER_COPE1 absmax={absmax:g}"
+    return True, None
+
+
 def find_second_level_cope_feat(sub_code: str, analysis: str, cope: int):
     subj_id = f"sub-{sub_code}"
     parent_stem = f"{subj_id}_ses-V2_task-VG_analysis-2ndGLM_{analysis}-MNI152NLin2009cAsym"
-    excluded = []
+    missing = []
     for ext in (".gfeat", ".feat"):
-        parent = feat_root / "gPPI" / subj_id / f"{parent_stem}{ext}"
+        parent = feat_root / "gPPI_dAT-seen" / subj_id / f"{parent_stem}{ext}"
         cope_feat = parent / f"cope{cope}.feat"
         if not parent.is_dir():
-            excluded.append((subj_id, f"missing 2nd-level dir ({ext})", str(parent)))
+            missing.append((subj_id, f"missing 2nd-level dir ({ext})", str(parent)))
             continue
+        # Parent exists: do not fall through to the other extension.
         if not report_ok(parent):
-            excluded.append((subj_id, f"bad/missing report.html ({ext})", str(parent)))
-            continue
+            return None, None, [(subj_id, f"bad/missing report.html ({ext})", str(parent))]
         if not cope_feat.is_dir():
-            excluded.append((subj_id, f"missing cope{cope}.feat ({ext})", str(cope_feat)))
-            continue
-        return str(cope_feat), str(parent), excluded
-    return None, None, excluded
+            return None, None, [(subj_id, f"missing cope{cope}.feat ({ext})", str(cope_feat))]
+        ok, reason = inner_cope_status(Path(cope_feat))
+        if not ok:
+            return None, None, [(subj_id, reason, str(cope_feat))]
+        return str(cope_feat), str(parent), []
+    return None, None, missing
 
 
 def format_feat_file_line(idx: int, path: str) -> str:

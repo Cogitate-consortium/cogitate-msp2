@@ -7,8 +7,9 @@
 # 05_create_identity_reg_for_2nd_lvl.sh.
 #
 # Builds a per-subject FSF including only successfully completed 1st-level
-# runs (report.html OK + identity reg). Writes one combined run-inclusion
-# report under job_files/run_PPI_2nd_level/.
+# runs that still have a current 03 FSF (report.html OK + identity reg +
+# four copes). Writes one combined run-inclusion report under
+# job_files/run_PPI_2nd_level/.
 #
 # Usage: bash 07_run_PPI_2nd_level_VG.sh
 
@@ -23,6 +24,8 @@ GPPI_CODE_ROOT="${CODE_PATH}/gPPI_code/dAT-seen"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_2nd_level"
 SLURM_TEMPLATE="${GPPI_CODE_ROOT}/slurm_templates/PPI_2nd_lvl.sh"
+# shellcheck source=gppi_job_markers.sh
+source "${GPPI_CODE_ROOT}/gppi_job_markers.sh"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 MAX_RUNS=8
 RUNS_REPORT="${JOB_FILES_ROOT}/included_runs_report.txt"
@@ -90,7 +93,8 @@ prepare_fsf_for_good_runs() {
     local submit_status="${5:-pending}"
     local feat_suffix="analysis-1stGLM_${analysis}-MNI152NLin2009cAsym"
 
-    FSLFEAT_ROOT="$FSLFEAT_ROOT" FEAT_SUFFIX="$feat_suffix" MAX_RUNS="$MAX_RUNS" \
+    FSLFEAT_ROOT="$FSLFEAT_ROOT" FSF_FILES_ROOT="$FSF_FILES_ROOT" \
+        FEAT_SUFFIX="$feat_suffix" MAX_RUNS="$MAX_RUNS" \
         RUNS_REPORT="$RUNS_REPORT" SUBMIT_STATUS="$submit_status" \
         PATCH_SECOND_LEVEL_FSF_PY="${CODE_PATH}/glm/patch_second_level_fsf.py" \
         python3 - "$subj" "$analysis" "$base_fsf" "$patched_fsf" <<'PY'
@@ -106,6 +110,7 @@ runs_report = Path(os.environ["RUNS_REPORT"])
 submit_status = os.environ.get("SUBMIT_STATUS", "pending")
 
 feat_root = Path(os.environ["FSLFEAT_ROOT"])
+fsf_root = Path(os.environ["FSF_FILES_ROOT"])
 feat_suffix = os.environ["FEAT_SUFFIX"]
 max_runs = int(os.environ["MAX_RUNS"])
 
@@ -115,11 +120,16 @@ excluded = []
 
 for run in range(1, max_runs + 1):
     feat_path = (
-        feat_root / "gPPI" / subj_id
+        feat_root / "gPPI_dAT-seen" / subj_id
         / f"{subj_id}_ses-V2_task-VG_run-{run}_{feat_suffix}.feat"
     )
+    fsf_1st = (
+        fsf_root / subj / f"{subj}_ses-V2_task-VG_run-{run}_{feat_suffix}.fsf"
+    )
     reason = None
-    if not feat_path.is_dir():
+    if not fsf_1st.is_file():
+        reason = "no current 1st-level FSF (03 skipped or not generated)"
+    elif not feat_path.is_dir():
         reason = "missing feat dir"
     elif not (feat_path / "report.html").is_file():
         reason = "missing report.html"
@@ -129,6 +139,12 @@ for run in range(1, max_runs + 1):
             reason = "error in report.html"
     if reason is None and not (feat_path / "reg" / "example_func2standard.mat").is_file():
         reason = "missing identity reg (example_func2standard.mat)"
+    if reason is None:
+        for cope_i in (1, 2, 3, 4):
+            cope_nii = feat_path / "stats" / f"cope{cope_i}.nii.gz"
+            if not cope_nii.is_file():
+                reason = f"missing stats/cope{cope_i}.nii.gz"
+                break
     if reason is None:
         included.append((run, str(feat_path)))
     else:
@@ -196,8 +212,9 @@ append_submission_status() {
     local subj="$2"
     local status="$3"
     {
-        echo "## submission_update analysis=${analysis}\tsubject=sub-${subj}\tsubmission_status=${status}"
-        echo ""
+        printf '## submission_update analysis=%s\tsubject=sub-%s\tsubmission_status=%s\n' \
+            "$analysis" "$subj" "$status"
+        printf '\n'
     } >> "$RUNS_REPORT"
 }
 
@@ -206,12 +223,66 @@ append_run_report_status() {
     local subj="$2"
     local status="$3"
     {
-        echo "## analysis=${analysis}\tsubject=sub-${subj}\tstatus=${status}"
-        echo "included_run_ids="
-        echo "excluded_run_ids="
-        echo "n_included=0"
-        echo "n_excluded="
-        echo ""
+        printf '## analysis=%s\tsubject=sub-%s\tstatus=%s\n' "$analysis" "$subj" "$status"
+        printf 'included_run_ids=\n'
+        printf 'excluded_run_ids=\n'
+        printf 'n_included=0\n'
+        printf 'n_excluded=\n'
+        printf '\n'
+    } >> "$RUNS_REPORT"
+}
+
+# Rebuild a 07 report section from the .run marker so re-invokes keep submitted run ids.
+append_run_report_from_marker() {
+    local analysis="$1"
+    local subj="$2"
+    local marker="$3"
+    local status="$4"
+    local subj_id="sub-${subj}"
+    local feat_suffix="analysis-1stGLM_${analysis}-MNI152NLin2009cAsym"
+    local included_list n_inc=0
+    local -a inc_runs=()
+    local -a exc_ids=()
+    local run path
+
+    included_list="$(grep -E '^included_runs=' "$marker" 2>/dev/null | tail -n 1 | sed 's/^included_runs=//')"
+    if [ -n "$included_list" ]; then
+        IFS=',' read -ra inc_runs <<< "$included_list"
+        n_inc=${#inc_runs[@]}
+    fi
+    for run in $(seq 1 "$MAX_RUNS"); do
+        local found=0 r
+        for r in "${inc_runs[@]}"; do
+            if [ "$r" = "$run" ]; then
+                found=1
+                break
+            fi
+        done
+        if [ "$found" -eq 0 ]; then
+            exc_ids+=("$run")
+        fi
+    done
+
+    {
+        printf '## analysis=%s\tsubject=%s\tstatus=%s\n' "$analysis" "$subj_id" "$status"
+        printf 'included_run_ids=%s\n' "$included_list"
+        printf 'excluded_run_ids=%s\n' "$(IFS=','; echo "${exc_ids[*]}")"
+        printf 'n_included=%s\n' "$n_inc"
+        printf 'n_excluded=%s\n' "${#exc_ids[@]}"
+        printf 'patched_fsf=\n'
+        printf '\n'
+        printf '# Included runs\n'
+        for run in "${inc_runs[@]}"; do
+            path="${FSLFEAT_ROOT}/gPPI_dAT-seen/${subj_id}/${subj_id}_ses-V2_task-VG_run-${run}_${feat_suffix}.feat"
+            printf 'run-%s\t%s\n' "$run" "$path"
+        done
+        printf '\n'
+        printf '# Excluded runs\n'
+        for run in "${exc_ids[@]}"; do
+            path="${FSLFEAT_ROOT}/gPPI_dAT-seen/${subj_id}/${subj_id}_ses-V2_task-VG_run-${run}_${feat_suffix}.feat"
+            printf 'run-%s\tnot in submitted 2nd-level set (from marker)\t%s\n' "$run" "$path"
+        done
+        printf '\n'
     } >> "$RUNS_REPORT"
 }
 
@@ -249,11 +320,14 @@ for subj in "${SUBJECTS[@]}"; do
         feat_log="${job_dir}/feat_${subj_id}_2nd_VG_${analysis}.log"
         slurm_out="${job_dir}/slurm_${subj_id}_2nd_VG_${analysis}_%j.out"
 
-        if [ -f "$run_marker" ]; then
+        if gppi_marker_is_complete_or_inflight "$run_marker"; then
             n_skipped=1
-            append_run_report_status "$analysis" "$subj" "skipped_marker_exists"
+            append_run_report_from_marker "$analysis" "$subj" "$run_marker" "skipped_marker_exists"
             echo ">> ${subj_id} ${analysis}: submitted=0 skipped=1 preflight_failed=0 sbatch_failed=0"
             continue
+        fi
+        if [ -f "$run_marker" ]; then
+            echo ">> ${subj_id} ${analysis}: retrying (status=$(gppi_marker_last_status "$run_marker"))"
         fi
 
         if [ ! -f "$base_fsf" ]; then

@@ -51,7 +51,7 @@ done < <(grep -E '^(set feat_files\(1\)|set confoundev_files\(1\)|set fmri\(cust
 
 set +e
 feat "${FSF_FILE}" 2>&1 | tee -a "${FEAT_LOG}"
-exit_feat=$?
+exit_feat=${PIPESTATUS[0]}
 set -e
 {
   echo ""

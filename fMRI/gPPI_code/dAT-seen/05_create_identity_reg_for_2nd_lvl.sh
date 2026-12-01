@@ -90,7 +90,7 @@ for subj in "${SUBJECTS[@]}"; do
     for analysis in "${ANALYSES[@]}"; do
         for i_run in "${RUNS[@]}"; do
             feat_analysis="${subj_id}_ses-V2_task-VG_run-${i_run}_analysis-1stGLM_${analysis}-MNI152NLin2009cAsym.feat"
-            feat_path="${FSLFEAT_ROOT}/gPPI/${subj_id}/${feat_analysis}"
+            feat_path="${FSLFEAT_ROOT}/gPPI_dAT-seen/${subj_id}/${feat_analysis}"
             reg_marker="${job_dir}/${subj_id}_ses-V2_task-VG_run-${i_run}_analysis-1stGLM_${analysis}-MNI152NLin2009cAsym_identity_reg.run"
 
             if [ ! -d "$feat_path" ]; then
@@ -99,8 +99,11 @@ for subj in "${SUBJECTS[@]}"; do
             fi
 
             if [ -f "$reg_marker" ]; then
-                n_skipped=$((n_skipped + 1))
-                continue
+                if spot_check_identity_reg "$feat_path" >/dev/null 2>&1; then
+                    n_skipped=$((n_skipped + 1))
+                    continue
+                fi
+                echo "WARN: marker present but reg/QC missing; re-creating identity reg for ${feat_path}" >&2
             fi
 
             if run_identity_reg_and_qc "$feat_path" "$reg_marker"; then

@@ -116,7 +116,7 @@ See **Sample data and demo** below.
 | `{BIDS_ROOT}/derivatives/fmriprep/`            | Preprocessed BOLD/anat (Analysis Pipeline §2)         |
 | `{BIDS_ROOT}/derivatives/freesurfer/`          | FreeSurfer reconstructions from fMRIPrep (§2)         |
 | `{BIDS_ROOT}/derivatives/regressoreventfiles/` | FSL 3-column event files and confounds                |
-| `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `gPPI/`, `FIR/`, `EVC/`) |
+| `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `gPPI_*/`, `FIR/`, `EVC/`) |
 | `{BIDS_ROOT}/derivatives/bf/`                  | gPPI group Bayes Factor maps and ROI summary CSVs     |
 | `{CODE_PATH}/<pipeline>/fsf_files/`            | Generated FSF design files                            |
 | `{CODE_PATH}/<pipeline>/job_files/`            | SLURM submission markers and logs                     |
@@ -295,7 +295,7 @@ bash make_3rd_level_inclusion_report.sh
 
 ### 6. gPPI (`gPPI_code/`)
 
-**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen group maps use `PPI_FFA` cope 3 and `PPI_LOC` cope 4. AT-seen-go and AT-seen-no-go use cope 4 (`ppi_pref_gt_nonpref`) for both seeds.
+**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds.
 
 Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
 
@@ -303,72 +303,37 @@ Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task
 
 #### 6a. dAT-seen (`gPPI_code/dAT-seen/`)
 
+FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed with `probedSeenFace`, `probedSeenObject`, the seed timecourse, `ppi_probedSeenFace`, `ppi_probedSeenObject`, and remaining trial types as nuisances (including `probedUnseenFace`; `probedCorrectrejectNone` is implicit baseline). Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_dAT-seen/`.
+
+A run is included only if both psych EVs have real events. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
+
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. dAT-seen is the only writer of `task-VG` files under `derivatives/gppi_timecourse/`.
+
 ```bash
 cd "${CODE_PATH}/gPPI_code/dAT-seen"
 
-# 1. Input: seen face/object EV files → Output: *_prefer_Face.txt, *_prefer_Object.txt
-bash 01_create_ev_files.sh
-
-# 2. Input: seed masks, fMRIPrep BOLD → Output: gppi_timecourse/sub-{code}/*_timecourse_{FFA,LOC}.txt
-#    (npts − 3 rows: drops dummy volumes to match fmri(ndelete))
-bash 02_make_timecourse_files.sh
-
-# 3. Input: templates, EVs, timecourses, confounds → Output: dAT-seen/fsf_files/1st_level/*.fsf
-bash 03_make_fsf_files.sh
-
-# 4. Input: 1st-level FSFs → Output: fslFeat/gPPI/sub-{code}/*_analysis-1stGLM_PPI_{FFA,LOC}*.feat
-bash 04_run_PPI_1st_level.sh
-
-# 5. Input: 1st-level PPI .feat → Output: dummy reg/ per run
+bash 00_reset_for_rerun.sh            # dry-run
+bash 00_reset_for_rerun.sh --with-timecourses --execute
+bash 01_create_ev_files.sh          # L/R probed-seen → *_probedSeenFace.txt, *_probedSeenObject.txt
+bash 02_make_timecourse_files.sh    # VG-run seed timecourses (npts − 3 rows)
+bash 03_make_fsf_files.sh           # → dAT-seen/fsf_files/{sub_code}/*.fsf
+bash 04_run_PPI_1st_level.sh        # → fslFeat/gPPI_dAT-seen/sub-{code}/*.feat
 bash 05_create_identity_reg_for_2nd_lvl.sh
-
-# 6. Input: 1st-level FEAT → Output: dAT-seen/fsf_files/2nd_level/*.fsf
 bash 06_make_fsf_files_2ndlevel.sh
-
-# 7. Input: 2nd-level FSFs → Output: fslFeat/gPPI/sub-{code}/*_analysis-2ndGLM_PPI_*.gfeat
-bash 07_run_PPI_2nd_level_VG.sh
-
-# 8. Input: 2nd-level .gfeat → Output: dummy reg/ at 2nd-level roots
+bash 07_run_PPI_2nd_level_VG.sh     # → fslFeat/gPPI_dAT-seen/sub-{code}/*_analysis-2ndGLM_*.gfeat
 bash 08_create_identity_reg_for_3rd_lvl.sh
-
-# 9. Input: 2nd-level copes 3 (FFA) / 4 (LOC) → Output: dAT-seen/fsf_files/group/*.fsf
-bash 09_make_fsf_files_3rdlevel.sh
-
-# 10. Input: 3rd-level FSFs → Output: fslFeat/gPPI/group/*.gfeat
-bash 10_run_PPI_3rd_level.sh
-
-# 11. ROI means in V1/V2 → derivatives/gppi/gppi_dAT-seen_evc_roi_means_*.csv
-bash run_average_gppi_in_evc.sh
-
-# 12. Voxel-wise Bayes Factor maps from 3rd-level gPPI t-stats
-#     Input: fslFeat/gPPI/group/N*_..._PPI_{FFA,LOC}_..._desc-cope{3,4}.gfeat
-#            (tstat1, dof, mask under cope1.feat/)
-#     Output: derivatives/bf/{FFA,LOC}/{bf10,log10_bf10,bf01,log10_bf01}.nii.gz
-python3 12_gppi_group_analysis_BF.py
-
-# 13. ROI summary tables from BF maps (needs roi_definitions.py + theory masks)
-#     Input: derivatives/bf/{FFA,LOC}/*.nii.gz
-#            derivatives/masks/ICBM2009c_asym_nlin/*bh_{roi}_space-*.nii.gz
-#     Output: derivatives/bf/{FFA,LOC}_{bf10,bf01}_*_roi_summary.csv
+bash 09_make_fsf_files_3rdlevel.sh  # 2nd-level cope 4 (both seeds)
+bash 10_run_PPI_3rd_level.sh        # → fslFeat/gPPI_dAT-seen/group/*.gfeat
+bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_dAT-seen_evc_*
+python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/dAT-seen/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
 
-# Optional: 3rd-level inclusion report → dAT-seen/3rd level report/
 bash make_3rd_level_inclusion_report.sh
+bash inspect_2nd_level_for_3rd.sh
+bash run_copy_gppi_2nd_lvl_for_evc.sh   # → derivatives/gppi/dAT-seen/2nd_lvl/
 ```
 
 Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pingouin) and summarize `% voxels with BF > 3` per theory ROI (GNW / IIT). Override paths with `$BIDS_ROOT` / `$MASKS_PATH` if needed.
-
-**Optional EVC follow-up:**
-
-```bash
-cd "${CODE_PATH}/gPPI_code/dAT-seen"
-
-# QC 2nd-level maps before/at 3rd level → dAT-seen/3rd level report/inspect_*
-bash inspect_2nd_level_for_3rd.sh
-
-# Copy 2nd-level stat maps → derivatives/gppi/2nd_lvl/
-bash run_copy_gppi_2nd_lvl_for_evc.sh
-```
 
 #### 6b. AT-seen-go (`gPPI_code/AT-seen-go/`)
 

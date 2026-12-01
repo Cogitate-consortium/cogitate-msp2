@@ -4,15 +4,15 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # After 2nd-level gPPI FEAT (.gfeat), create dummy reg/ at each subject's 2nd-level
-# .gfeat root for 3rd-level FEAT (inputtype 1 + copeN.feat inputs). PPI_FFA uses
-# cope 3; PPI_LOC uses cope 4.
+# .gfeat root for 3rd-level FEAT (inputtype 1 + copeN.feat inputs). Both PPI_FFA
+# and PPI_LOC use cope 4 (ppi_pref_gt_nonpref).
 #
 # Run after 07_run_PPI_2nd_level_VG.sh; before 09_make_fsf_files_3rdlevel.sh.
 #
 # Usage: bash 08_create_identity_reg_for_3rd_lvl.sh
 #
 # Cluster rerun (gPPI 3rd level): 08 -> 09_make -> delete group .gfeat (or
-# delete_fslfeat_derivatives.py --analysis gPPI --level 3rd --execute) ->
+# delete_fslfeat_derivatives.py --analysis gPPI_dAT-seen --level 3rd --execute) ->
 # clear job_files/run_PPI_3rd_level/*/*.run -> 10_run_PPI_3rd_level.sh
 #
 # Requires FSL in PATH. Shared helpers: glm/identity_reg_for_2nd_lvl.sh
@@ -110,7 +110,7 @@ while IFS=$'\t' read -r sub_code analysis_label gfeat_suffix cope_s || [ -n "${s
     parent_stem="${subj_id}_ses-V2_task-VG_${gfeat_suffix}"
     gfeat_path=""
     for ext in .gfeat .feat; do
-        candidate="${FSLFEAT_ROOT}/gPPI/${subj_id}/${parent_stem}${ext}"
+        candidate="${FSLFEAT_ROOT}/gPPI_dAT-seen/${subj_id}/${parent_stem}${ext}"
         if [ -d "$candidate" ]; then
             gfeat_path="$candidate"
             break

@@ -12,7 +12,7 @@ SESSION = "ses-V2"
 SPACE = "MNI152NLin2009cAsym"
 DEFAULT_FILTER_COL = "SYNCHRONY_min_seen"
 
-# Stat maps used by average_gppi_in_evc (inner stats inside cope3 / cope4 .feat)
+# Stat maps used by average_gppi_in_evc (inner stats inside cope4 .feat)
 EVC_STAT_FILES = ("cope1", "zstat1")
 EVC_GLM_ANALYSES = ("PPI_FFA", "PPI_LOC")
 
@@ -36,7 +36,7 @@ def resolve_2nd_stat(
 ) -> Path | None:
     subj_id = f"sub-{sub_code}"
     stem = f"{subj_id}_{SESSION}_task-VG_analysis-2ndGLM_{glm_analysis}-{SPACE}"
-    base = feat_root / "gPPI" / subj_id
+    base = feat_root / "gPPI_dAT-seen" / subj_id
     for ext in (".gfeat", ".feat"):
         nii = base / f"{stem}{ext}" / f"cope{cope_num}.feat" / "stats" / f"{stat_name}.nii.gz"
         if nii.is_file():

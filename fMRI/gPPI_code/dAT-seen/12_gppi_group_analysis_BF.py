@@ -26,10 +26,10 @@ BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(DEFAULT_BIDS_ROOT)))
 
 # 3rd-level group FEAT outputs (see 09_make_fsf_files_3rdlevel.sh / fsf template).
 # Directory names are N{n}_ses-V2_... where n = included subjects at FSF build time.
-FSLFEAT_GROUP = BIDS_ROOT / "derivatives" / "fslFeat" / "gPPI" / "group"
+FSLFEAT_GROUP = BIDS_ROOT / "derivatives" / "fslFeat" / "gPPI_dAT-seen" / "group"
 
 # Stem patterns relative to FSLFEAT_GROUP (N* filled by glob; cope indices from gppi_3rd_level).
-FFA_GFEAT_GLOB = "N*_ses-V2_task-VG_analysis-3rdGLM_PPI_FFA-MNI152NLin2009cAsym_desc-cope3.gfeat"
+FFA_GFEAT_GLOB = "N*_ses-V2_task-VG_analysis-3rdGLM_PPI_FFA-MNI152NLin2009cAsym_desc-cope4.gfeat"
 LOC_GFEAT_GLOB = "N*_ses-V2_task-VG_analysis-3rdGLM_PPI_LOC-MNI152NLin2009cAsym_desc-cope4.gfeat"
 
 # Paths relative to each .gfeat directory
@@ -41,7 +41,7 @@ MASK_REL = "cope1.feat/mask.nii.gz"
 CAUCHY_R = 0.707
 
 # Output root (relative to BIDS). Adjust if BF maps should live elsewhere.
-OUT_DIR = BIDS_ROOT / "derivatives" / "bf"
+OUT_DIR = BIDS_ROOT / "derivatives" / "bf" / "dAT-seen"
 
 
 def resolve_gfeat(group_dir: Path, pattern: str, label: str) -> Path | None:

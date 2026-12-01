@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Python-backed EVC ROI averaging for 2nd-level gPPI (cope + zstat tables).
-# Keeps 11_average_gppi_in_evc.sh as the legacy bash implementation.
+# 11_average_gppi_in_evc.sh is a wrapper around this script.
 #
 # Usage: bash run_average_gppi_in_evc.sh
 
