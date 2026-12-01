@@ -8,7 +8,7 @@
 #   bash check_2nd_level_status.sh
 #
 # If some jobs are FEAT_OK with start/finish timestamps, prints an ETA for
-# QUEUED + RUNNING using median duration and GPPI_NJOBS (default 8).
+# QUEUED + RUNNING using median duration and GPPI_NJOBS (default 12).
 #
 # Writes job_files/run_PPI_2nd_level/_2nd_level_status.tsv
 
@@ -23,7 +23,7 @@ GPPI_CODE_ROOT="${_SCRIPT_DIR}"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files/run_PPI_2nd_level"
 OUT_TSV="${JOB_FILES_ROOT}/_2nd_level_status.tsv"
 FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat/gPPI_AT-seen-go"
-GPPI_NJOBS="${GPPI_NJOBS:-8}"
+GPPI_NJOBS="${GPPI_NJOBS:-12}"
 
 if [ ! -f "$SUBJECT_CSV" ]; then
     echo "ERROR: subject CSV not found: $SUBJECT_CSV" >&2
@@ -224,7 +224,7 @@ import sys
 from pathlib import Path
 
 tsv = Path(os.environ["OUT_TSV"])
-nslot = max(1, int(os.environ.get("GPPI_NJOBS", "8")))
+nslot = max(1, int(os.environ.get("GPPI_NJOBS", "12")))
 start_re = re.compile(r"job start (\S+)")
 fin_re = re.compile(r"job finished (\S+)")
 now = dt.datetime.now().astimezone()

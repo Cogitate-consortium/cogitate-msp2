@@ -2,10 +2,10 @@
 # Local (no Slurm) job helper for gPPI_code/no_slurm/dAT-seen.
 # Source from 02 / 04 / 07 / 10 after demo_paths.sh.
 #
-# GPPI_NJOBS  — concurrent jobs (default 8). Override in the environment.
+# GPPI_NJOBS  — concurrent jobs (default 12). Override in the environment.
 
 gppi_local_init() {
-    export GPPI_NJOBS="${GPPI_NJOBS:-8}"
+    export GPPI_NJOBS="${GPPI_NJOBS:-12}"
     export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
     export FSLPARALLEL="${FSLPARALLEL:-0}"
     export FSLOUTPUTTYPE="${FSLOUTPUTTYPE:-NIFTI_GZ}"

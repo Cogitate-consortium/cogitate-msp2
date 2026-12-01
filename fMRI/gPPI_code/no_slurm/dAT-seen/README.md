@@ -22,7 +22,7 @@ FSL (`feat`, `fslmeants`, `fslroi`, `fslnvols`, `fslhd`, `fslstats`) must alread
 ```bash
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids   # adjust
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"          # this clone
-# export GPPI_NJOBS=8                                 # 04/07/10 default 8; 02 defaults to 16 if unset
+# export GPPI_NJOBS=12                                # 02/04/07/10 default 12 if unset
 ```
 
 Delete a job’s `.run` marker under `job_files/` to retry that step.

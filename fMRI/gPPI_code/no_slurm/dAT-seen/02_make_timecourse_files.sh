@@ -10,8 +10,8 @@
 # Official and no_slurm dAT-seen share derivatives/gppi_timecourse/ task-VG
 # files; 02 flock-serializes overlapping jobs. Do not run 00 --with-timecourses
 # while the other dAT-seen 02 is running.
-# Concurrent jobs: GPPI_NJOBS defaults to 16 here (fslroi/fslmeants are light).
-# 04/07/10 still default to 8. Override with e.g. GPPI_NJOBS=8 bash 02_...
+# Concurrent jobs: GPPI_NJOBS defaults to 12 (same as 04/07/10).
+# Override with e.g. GPPI_NJOBS=8 bash 02_...
 # Prints an ETA from TIMECOURSE_OK start/finish times and GPPI_NJOBS; refreshes
 # every 60s while jobs run.
 #"""
@@ -22,7 +22,7 @@ _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"
 source "${_CODE_ROOT}/demo_paths.sh"
 # shellcheck source=local_parallel.sh
 source "${_SCRIPT_DIR}/local_parallel.sh"
-export GPPI_NJOBS="${GPPI_NJOBS:-16}"
+export GPPI_NJOBS="${GPPI_NJOBS:-12}"
 gppi_local_init || exit 1
 
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
@@ -106,7 +106,7 @@ from pathlib import Path
 
 root = Path(os.environ["JOB_FILES_ROOT"])
 marker_list = Path(os.environ["MARKER_LIST"])
-nslot = max(1, int(os.environ.get("GPPI_NJOBS", "16")))
+nslot = max(1, int(os.environ.get("GPPI_NJOBS", "12")))
 start_re = re.compile(r"job start (\S+)")
 fin_re = re.compile(r"job finished (\S+)")
 status_re = re.compile(r"^status=(.+)$", re.M)

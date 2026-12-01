@@ -36,7 +36,7 @@ module load fsl/6.0.7.23
 # conda activate cogitate_fmri   # if this step needs it
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"
-# export GPPI_NJOBS=8
+# export GPPI_NJOBS=12
 
 bash 04_run_PPI_1st_level.sh
 ```
