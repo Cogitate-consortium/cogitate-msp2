@@ -200,6 +200,10 @@ See also [fMRIPrep documentation](https://fmriprep.org). Typical runtime is on t
 ```bash
 cd "${CODE_PATH}/EVC"
 
+# Optional: dry-run then delete previous EVC FEAT/ROIs/FSFs/job markers
+# bash 00_reset_for_rerun.sh
+# bash 00_reset_for_rerun.sh --execute
+
 # 1. Input: EVC localizer logs → Output: BIDS events TSV per subject
 python3 01_create_events_tsv.py
 

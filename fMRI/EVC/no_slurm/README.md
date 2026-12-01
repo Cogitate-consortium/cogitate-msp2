@@ -24,11 +24,23 @@ Delete a job’s `.run` marker under `job_files/` to retry a failed step. 06 ski
 
 Keep 04/05/06 inside tmux (see `gPPI_code/no_slurm/keep_jobs_after_ssh.md`).
 
+## Reset
+
+Default is dry-run. FEAT will not overwrite `.feat` dirs; 06 skips existing `*_evc_300_V1V2.nii.gz`. Official `EVC/` and this folder share those BIDS outputs — the reset also clears the sibling’s `fsf_files/` and `job_files/`. Do not run it while 04/05/06 are still going.
+
+```bash
+bash 00_reset_for_rerun.sh                         # dry-run
+bash 00_reset_for_rerun.sh --execute               # keep 01 events + 02 EVs
+bash 00_reset_for_rerun.sh --with-regressors --execute
+bash 00_reset_for_rerun.sh --with-events --execute # full 01–07
+```
+
 ## Run order
 
 ```bash
 cd "${CODE_PATH}/EVC/no_slurm"
 
+bash 00_reset_for_rerun.sh            # optional; dry-run unless --execute
 bash 01_create_events_tsv.sh
 bash 02_create_regressor_txt_files.sh
 bash 03_make_fsf_files.sh
