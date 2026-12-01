@@ -39,7 +39,9 @@ TR = 1.5
 nDummyVols = 3
 
 ##### Paths (override via environment / DEMO=1 via demo_paths) #####
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 from demo_paths import BIDS_ROOT as _BIDS, CODE_PATH as _CODE, SUBJECT_CSV as _SUBCSV  # noqa: E402
 
 BIDS_ROOT = os.environ.get('BIDS_ROOT', str(_BIDS))
@@ -110,13 +112,13 @@ output_status_pattern = os.path.join(
     'sub-{sub}_ses-{ses}-EVCLoc_regressor_status.csv',
 )
 
-if CODE_PATH not in sys.path:
-    sys.path.insert(0, CODE_PATH)
 from helper_functions_MRI import saveErrorFlags, saveEventFile  # noqa: E402
 
 
 def load_glm_confound_module():
-    glm_path = os.path.join(CODE_PATH, 'glm', '01_create_confound_regressor_ev_file.py')
+    glm_path = os.path.join(_REPO_ROOT, 'glm', '01_create_confound_regressor_ev_file.py')
+    if not os.path.isfile(glm_path):
+        glm_path = os.path.join(CODE_PATH, 'glm', '01_create_confound_regressor_ev_file.py')
     if not os.path.isfile(glm_path):
         raise FileNotFoundError(f'missing glm confound script: {glm_path}')
     spec = importlib.util.spec_from_file_location('glm_confounds', glm_path)
@@ -208,7 +210,7 @@ def create_regressor_ev_files(data_log, sub):
         out_path = output_event_pattern.format(
             sub=sub, ses=sessionLabel, runType=runType, eventType=stim_type,
         )
-        saveEventFile(out_path, event)
+        saveEventFile(out_path, event, fill_empty=True)
         written.append(out_path)
     return written
 

@@ -3,7 +3,8 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-# Submit one Slurm job per subject: func-grid ROI, top-150+fill to 300, warp to MNI.
+# Submit one Slurm job per subject: func-grid ROI, top-150+fill to 300,
+# then antsApplyTransforms with fMRIPrep T1w→MNI152NLin2009cAsym (not FLIRT usesqform).
 # Run after 04_run_EVC_1st_level.sh and 05_make_anat_masks.sh.
 #
 # Usage: bash 06_make_evc_roi.sh
@@ -86,6 +87,9 @@ for subj in "${SUBJECTS[@]}"; do
             preflight_failed=1
         elif ! evc_find_mni_ref "$subj_id"; then
             echo "ERROR: ${subj_id}: missing MNI boldref (fMRIPrep)" >&2
+            preflight_failed=1
+        elif ! evc_find_t1w_to_mni_xfm "$subj_id"; then
+            echo "ERROR: ${subj_id}: missing fMRIPrep T1w→MNI152NLin2009cAsym warp" >&2
             preflight_failed=1
         fi
     fi

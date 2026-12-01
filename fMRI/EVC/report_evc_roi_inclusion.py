@@ -91,28 +91,34 @@ def fmriprep_mni_boldref_candidates(fmriprep_root: Path, sub_code: str) -> list[
 
 def fmriprep_mni_xfm_candidates(fmriprep_root: Path, sub_code: str) -> list[tuple[str, Path]]:
     sub_id = f"sub-{sub_code}"
+    dirs = [
+        ("ses-V2", fmriprep_root / sub_id / EVC_SESSION / "anat"),
+        ("ses-V1", fmriprep_root / sub_id / "ses-V1" / "anat"),
+        ("anat", fmriprep_root / sub_id / "anat"),
+    ]
     out: list[tuple[str, Path]] = []
-    v2 = (
-        fmriprep_root
-        / sub_id
-        / EVC_SESSION
-        / "anat"
-        / f"{sub_id}_{EVC_SESSION}_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5"
-    )
-    v1 = (
-        fmriprep_root
-        / sub_id
-        / "ses-V1"
-        / "anat"
-        / f"{sub_id}_ses-V1_acq-anat_run-1_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5"
-    )
-    return [("ses-V2", v2), ("ses-V1", v1)]
+    for label, anat_dir in dirs:
+        hits = sorted(anat_dir.glob("*from-T1w_to-MNI152NLin2009cAsym*xfm.h5")) if anat_dir.is_dir() else []
+        if hits:
+            for path in hits:
+                out.append((label, path))
+        else:
+            out.append(
+                (
+                    label,
+                    anat_dir / f"{sub_id}_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5",
+                )
+            )
+    return out
 
 
 def events_qc_path(bids_root: Path, sub_code: str) -> Path:
     return (
         bids_root
-        / "derivatives/logfilechecks"
+        / "derivatives"
+        / "exclude"
+        / "new"
+        / "logfilechecks"
         / f"sub-{sub_code}_ses-V2-EVCLoc_errorFlags.csv"
     )
 
@@ -152,7 +158,10 @@ def confound_ev(regressor_root: Path, sub_code: str) -> Path:
 def regressor_status_path(bids_root: Path, sub_code: str) -> Path:
     return (
         bids_root
-        / "derivatives/logfilechecks"
+        / "derivatives"
+        / "exclude"
+        / "new"
+        / "logfilechecks"
         / f"sub-{sub_code}_ses-V2-EVCLoc_regressor_status.csv"
     )
 
@@ -353,6 +362,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="EVC ROI inclusion report")
     p.add_argument("--bids-root", default=os.environ.get("BIDS_ROOT", ""))
     p.add_argument("--code-path", default=os.environ.get("CODE_PATH", ""))
+    p.add_argument("--evc-code-root", default=os.environ.get("EVC_CODE_ROOT", ""))
     p.add_argument("--subject-csv", default=os.environ.get("SUBJECT_CSV", ""))
     p.add_argument("--report-dir", default=os.environ.get("REPORT_DIR", ""))
     p.add_argument("--evc-rois-root", default=os.environ.get("EVC_ROIS_ROOT", ""))
@@ -373,7 +383,7 @@ def main() -> int:
 
     bids_root = Path(args.bids_root)
     code_path = Path(args.code_path)
-    evc_code_root = code_path / "EVC"
+    evc_code_root = Path(args.evc_code_root) if args.evc_code_root else code_path / "EVC"
     fmriprep_root = bids_root / "derivatives/fmriprep"
     fslfeat_root = bids_root / "derivatives/fslFeat"
     evc_rois_root = Path(args.evc_rois_root) if args.evc_rois_root else bids_root / "derivatives/evc_rois"

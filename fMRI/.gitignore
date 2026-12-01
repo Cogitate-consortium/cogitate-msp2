@@ -9,5 +9,6 @@ hpc_no_scheduler.md
 gPPI_code/no_slurm/AT-seen-go/job_files/
 gPPI_code/no_slurm/AT-seen-no-go/job_files/
 gPPI_code/no_slurm/dAT-seen/job_files/
+EVC/no_slurm/job_files/
 derivatives/
 

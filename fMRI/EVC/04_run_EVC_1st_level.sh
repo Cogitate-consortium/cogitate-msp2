@@ -89,9 +89,16 @@ for subj in "${SUBJECTS[@]}"; do
         continue
     fi
 
-    if [ -d "$feat_path" ] && [ -f "${feat_path}/report.html" ]; then
-        n_skipped=1
-        echo ">> ${subj_id}: skip (existing feat: ${feat_path})"
+    if [ -d "$feat_path" ]; then
+        if [ -f "${feat_path}/report.html" ]; then
+            n_skipped=1
+            echo ">> ${subj_id}: skip (existing feat: ${feat_path})"
+            continue
+        fi
+        echo "ERROR: ${subj_id}: incomplete FEAT dir exists (feat will not overwrite): ${feat_path}" >&2
+        echo "  remove that directory to retry" >&2
+        n_preflight_failed=1
+        echo ">> ${subj_id}: submitted=0 skipped=0 preflight_failed=1 sbatch_failed=0"
         continue
     fi
 

@@ -13,6 +13,25 @@ EVC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=evc_config.sh
 source "${EVC_DIR}/evc_config.sh"
 
+module load FSL 2>/dev/null || true
+
+TEMPLATE_BIDS_ROOT="/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids"
+
+rewrite_regstandard() {
+    local fsf="$1"
+    local std
+    [ -n "${FSLDIR:-}" ] || return 0
+    std="${FSLDIR}/data/standard/MNI152_T1_2mm_brain"
+    if [ -e "$std" ] || [ -e "${std}.nii.gz" ]; then
+        sed -i "s|set fmri(regstandard) \".*\"|set fmri(regstandard) \"${std}\"|" "$fsf"
+    fi
+}
+
+if ! command -v fslhd >/dev/null 2>&1; then
+    echo "ERROR: fslhd not in PATH (load FSL before 03_make_fsf_files.sh)" >&2
+    exit 1
+fi
+
 if [ ! -f "$SUBJECT_CSV" ]; then
     echo "ERROR: subject CSV not found: $SUBJECT_CSV" >&2
     exit 1
@@ -33,6 +52,8 @@ if ! evc_assert_no_legacy_regressor_paths "$template_fsf"; then
     exit 1
 fi
 
+n_ok=0
+n_err=0
 for subj in "${SUBJECTS[@]}"; do
     subj_id="sub-${subj}"
     fsf_dir="${FSF_FILES_ROOT}/${subj}"
@@ -40,18 +61,39 @@ for subj in "${SUBJECTS[@]}"; do
     fsf_out="${fsf_dir}/${subj}_${EVC_SESSION}_${EVC_TASK}_analysis-1stROI_space-T1w.fsf"
     nifti_file="${FMRIPREP_ROOT}/${subj_id}/${EVC_SESSION}/func/${subj_id}_${EVC_SESSION}_${EVC_TASK}_space-T1w_desc-preproc_bold.nii.gz"
 
+    if [ ! -f "$nifti_file" ]; then
+        echo "ERROR: ${subj_id}: missing T1w BOLD: ${nifti_file}" >&2
+        n_err=$((n_err + 1))
+        continue
+    fi
+
+    feat_out="${FSLFEAT_ROOT}/EVC/${subj_id}/${subj_id}_${FEAT_BASENAME}.feat"
+    mkdir -p "$(dirname "$feat_out")"
+
     sed -e "s/sub-PXX/sub-${subj}/g" \
         -e "s|__REGRESSOR_EVENT_ROOT__|${REGRESSOR_EVENT_ROOT}|g" \
         "$template_fsf" > "$fsf_out"
+    sed -i "s|${TEMPLATE_BIDS_ROOT}|${BIDS_ROOT}|g" "$fsf_out"
     sed -i "s|^set feat_files(1) .*|set feat_files(1) \"${nifti_file}\"|g" "$fsf_out"
+    sed -i "s|^set fmri(outputdir) .*|set fmri(outputdir) \"${feat_out}\"|g" "$fsf_out"
+    rewrite_regstandard "$fsf_out"
     if ! evc_assert_no_legacy_regressor_paths "$fsf_out"; then
         exit 1
     fi
 
-    if ! NO_VOLUMES=$(fslhd "$nifti_file" 2>/dev/null | awk '/^dim4/ {print $2; exit}'); then
+    NO_VOLUMES=$(fslhd "$nifti_file" 2>/dev/null | awk '/^dim4/ {print $2; exit}')
+    if ! [[ "${NO_VOLUMES}" =~ ^[1-9][0-9]*$ ]]; then
         echo "ERROR: ${subj_id}: cannot read dim4 from ${nifti_file}" >&2
+        rm -f "$fsf_out"
+        n_err=$((n_err + 1))
         continue
     fi
     sed -i "s!set fmri(npts) XXX_NTPS!set fmri(npts) ${NO_VOLUMES}!g" "$fsf_out"
     echo ">> ${subj_id}: ${fsf_out} npts=${NO_VOLUMES}"
+    n_ok=$((n_ok + 1))
 done
+
+echo ">> wrote ${n_ok} FSF(s); errors=${n_err}"
+if [ "$n_err" -gt 0 ] || [ "$n_ok" -eq 0 ]; then
+    exit 1
+fi

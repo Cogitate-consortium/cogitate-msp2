@@ -9,7 +9,7 @@
 # 06_make_evc_roi.sh inserts #SBATCH --output/--error and exports before the body runs.
 
 module load FSL/6.0.2-foss-2019a-Python-3.7.2 2>/dev/null || module load FSL
-module load ANTs/2.3.2-foss-2019a-Python-3.7.2 2>/dev/null || true
+module load ANTs/2.3.2-foss-2019a-Python-3.7.2 2>/dev/null || module load ANTs 2>/dev/null || true
 module load SciPy-bundle/2024.05-gfbf-2024a 2>/dev/null || true
 
 {
@@ -59,7 +59,9 @@ if [ ! -f "$func_ref" ]; then
 fi
 [ -f "$func_ref" ] || job_fail "no functional reference for resampling: ${func_ref}"
 
+command -v antsApplyTransforms >/dev/null 2>&1 || job_fail "antsApplyTransforms not in PATH (load ANTs); T1w→MNI warp requires ANTs"
 evc_find_mni_ref "$SUBJ_ID" || job_fail "missing MNI boldref (fMRIPrep) for ${SUBJ_ID}"
+evc_find_t1w_to_mni_xfm "$SUBJ_ID" || job_fail "missing fMRIPrep T1w→MNI152NLin2009cAsym warp for ${SUBJ_ID}"
 
 mkdir -p "$func_dir" "$roi_dir"
 

@@ -35,6 +35,17 @@ job_fail() {
 mkdir -p "$(dirname "${JOB_LOG}")" || job_fail "cannot create log dir for JOB_LOG=${JOB_LOG}"
 [ -n "${SUBJ_ID}" ] || job_fail "SUBJ_ID is empty"
 [ -n "${EVC_DIR}" ] || job_fail "EVC_DIR is empty"
+command -v bbregister >/dev/null 2>&1 || job_fail "bbregister not in PATH (is FreeSurfer loaded?)"
+command -v mri_label2vol >/dev/null 2>&1 || job_fail "mri_label2vol not in PATH (is FreeSurfer loaded?)"
+command -v fslmaths >/dev/null 2>&1 || job_fail "fslmaths not in PATH (is FSL loaded?)"
+if [ -z "${FSLDIR:-}" ]; then
+  _feat_bin="$(command -v feat 2>/dev/null || true)"
+  if [ -n "$_feat_bin" ]; then
+    export FSLDIR
+    FSLDIR="$(cd "$(dirname "$_feat_bin")/.." && pwd)"
+  fi
+fi
+[ -n "${FSLDIR:-}" ] || job_fail "FSLDIR is unset (bbregister --init-fsl needs FSLDIR)"
 # shellcheck source=/dev/null
 source "${EVC_DIR}/evc_config.sh" || job_fail "failed to source evc_config.sh"
 

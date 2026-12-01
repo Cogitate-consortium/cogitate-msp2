@@ -8,10 +8,12 @@
 ### EVC_EXPORT_BLOCK_INSERT ###
 # 04_run_EVC_1st_level.sh inserts #SBATCH --output/--error and exports before the body runs.
 
-module load FSL
-module load SciPy-bundle/2024.05-gfbf-2024a
+module load FSL 2>/dev/null || module load FSL
+module load SciPy-bundle/2024.05-gfbf-2024a 2>/dev/null || true
 
 export OPENBLAS_NUM_THREADS=1
+export FSLPARALLEL="${FSLPARALLEL:-0}"
+export FSLOUTPUTTYPE="${FSLOUTPUTTYPE:-NIFTI_GZ}"
 
 {
   echo ""
@@ -57,9 +59,13 @@ while IFS= read -r line || [ -n "${line}" ]; do
 done < <(grep -E '^(set feat_files\(1\)|set confoundev_files\(1\)|set fmri\(custom[0-9]+\))' "${FSF_FILE}" 2>/dev/null || true)
 [[ -z "${missing}" ]] || preflight_fail "referenced paths from FSF are missing:${missing}"
 
+feat_out="$(awk -F'"' '/^set fmri\(outputdir\)/ {print $2; exit}' "${FSF_FILE}")"
+[ -n "${feat_out}" ] || preflight_fail "could not read fmri(outputdir) from ${FSF_FILE}"
+mkdir -p "$(dirname "${feat_out}")" || preflight_fail "cannot create parent of ${feat_out}"
+
 set +e
 feat "${FSF_FILE}" 2>&1 | tee -a "${FEAT_LOG}"
-exit_feat=$?
+exit_feat=${PIPESTATUS[0]}
 set -e
 {
   echo ""

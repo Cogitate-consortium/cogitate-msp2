@@ -216,12 +216,14 @@ bash 04_run_EVC_1st_level.sh
 #    (can run in parallel with step 4)
 bash 05_make_anat_masks.sh
 
-# 6. Input: 1st-level FEAT + anat masks → Output: evc_rois/sub-{code}/*_evc_300_V1V2.nii.gz
+# 6. Input: 1st-level FEAT + anat masks → Output: MNI152NLin2009cAsym evc_rois/sub-{code}/*_evc_300_V1V2.nii.gz (fMRIPrep T1w→MNI ANTs warp)
 bash 06_make_evc_roi.sh
 
 # 7. Input: above outputs → Output: EVC/inclusion report/evc_roi_inclusion_report.txt
 bash 07_review_EVC.sh
 ```
+
+On a host without Slurm (Wish), use `EVC/no_slurm/` instead: same BIDS outputs, local `xargs -P` for 04/05/06. See `EVC/no_slurm/README.md`.
 
 ---
 

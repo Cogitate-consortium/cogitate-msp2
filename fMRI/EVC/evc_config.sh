@@ -12,7 +12,8 @@ SUBJECT_CSV_COLUMNS="${SUBJECT_CSV_COLUMNS:-SYNCHRONY_min_seen}"
 # Optional: set SUBJECT_CSV_COLUMN alone to filter a single column instead of SUBJECT_CSV_COLUMNS.
 SUBJECT_CSV_COLUMN="${SUBJECT_CSV_COLUMN:-}"
 
-EVC_CODE_ROOT="${CODE_PATH}/EVC"
+# Always this checkout (not ${CODE_PATH}/EVC), so fsf_files/job_files follow the scripts you ran.
+EVC_CODE_ROOT="${_SCRIPT_DIR}"
 EVENTS_JSON_TEMPLATE="${EVC_CODE_ROOT}/events-json_file-templates/events-json_file-template_ses-V2_task-EVCLoc.json"
 FSF_TEMPLATE_DIR="${EVC_CODE_ROOT}/fsf_templates"
 FSF_FILES_ROOT="${EVC_CODE_ROOT}/fsf_files"

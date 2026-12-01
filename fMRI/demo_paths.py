@@ -12,6 +12,7 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parent
 
 DEFAULT_BIDS_ROOT = Path("/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids")
+DEFAULT_RAW_DIR = Path("/mnt/beegfs/XNAT/COGITATE/fMRI/Raw/projects/CoG_fMRI_PhaseII")
 SESSION = "ses-V2"
 DEMO_SESSION_ON_DISK = "ses-2"
 
@@ -41,3 +42,4 @@ def _resolve_paths() -> tuple[Path, Path, Path]:
 
 
 BIDS_ROOT, CODE_PATH, SUBJECT_CSV = _resolve_paths()
+RAW_DIR = Path(os.environ.get("RAW_DIR", str(DEFAULT_RAW_DIR)))

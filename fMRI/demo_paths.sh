@@ -24,4 +24,5 @@ else
 fi
 
 export SESSION="${SESSION:-ses-V2}"
+export RAW_DIR="${RAW_DIR:-/mnt/beegfs/XNAT/COGITATE/fMRI/Raw/projects/CoG_fMRI_PhaseII}"
 export REGRESSOR_EVENT_ROOT="${REGRESSOR_EVENT_ROOT:-${BIDS_ROOT}/derivatives/regressoreventfiles}"

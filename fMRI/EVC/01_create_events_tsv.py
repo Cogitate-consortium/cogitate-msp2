@@ -49,15 +49,19 @@ TR = 1.5
 nDummyVols = 3
 
 ##### Paths (override via environment / DEMO=1 via demo_paths) #####
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from demo_paths import BIDS_ROOT as _DP_BIDS, CODE_PATH as _DP_CODE, SUBJECT_CSV as _DP_SUBCSV  # noqa: E402
+_REPO_ROOT = os.path.abspath(os.path.join(EVC_DIR, '..'))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from demo_paths import (  # noqa: E402
+    BIDS_ROOT as _DP_BIDS,
+    CODE_PATH as _DP_CODE,
+    SUBJECT_CSV as _DP_SUBCSV,
+    RAW_DIR as _DP_RAW,
+)
 
 BIDS_ROOT = os.environ.get('BIDS_ROOT', str(_DP_BIDS))
 CODE_PATH = os.environ.get('CODE_PATH', str(_DP_CODE))
-RAW_DIR = os.environ.get(
-    'RAW_DIR',
-    '/mnt/beegfs/XNAT/COGITATE/fMRI/Raw/projects/CoG_fMRI_PhaseII',
-)
+RAW_DIR = os.environ.get('RAW_DIR', str(_DP_RAW))
 
 logPathPattern = os.path.join(
     RAW_DIR, '{sub}', '{sub}_MR_{ses}', 'RESOURCES', 'BEHEVCLoc', ''
@@ -90,8 +94,6 @@ SUBJECT_CSV = os.environ.get('SUBJECT_CSV', str(_DP_SUBCSV))
 SUBJECT_CSV_COLUMNS = os.environ.get('SUBJECT_CSV_COLUMNS', 'SYNCHRONY_min_seen')
 SUBJECT_CSV_COLUMN = os.environ.get('SUBJECT_CSV_COLUMN', '').strip()
 
-if CODE_PATH not in sys.path:
-    sys.path.insert(0, CODE_PATH)
 from helper_functions_MRI import saveErrorFlags  # noqa: E402
 
 
@@ -231,6 +233,18 @@ def copy_json_sidecar(output_pattern, sub, runType):
 
 
 if __name__ == '__main__':
+    if not os.path.isdir(RAW_DIR):
+        print(
+            f'ERROR: RAW_DIR does not exist: {RAW_DIR}\n'
+            '  export RAW_DIR=/path/to/raw  '
+            '(logs: {sub}/{sub}_MR_V2/RESOURCES/BEHEVCLoc/)',
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not os.path.isfile(jsonSidecarTemplate):
+        print(f'ERROR: missing JSON sidecar template: {jsonSidecarTemplate}', file=sys.stderr)
+        sys.exit(1)
+
     single_col = SUBJECT_CSV_COLUMN or None
     subjects = load_subject_codes(
         SUBJECT_CSV,

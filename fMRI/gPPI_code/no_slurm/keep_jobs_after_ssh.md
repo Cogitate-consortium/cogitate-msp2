@@ -1,6 +1,6 @@
 # Keep no-Slurm jobs running after you close SSH
 
-`02_make_timecourse_files.sh`, `04_run_PPI_1st_level.sh`, `07_run_PPI_2nd_level_Replay.sh` (AT) or `07_run_PPI_2nd_level_VG.sh` (dAT-seen), and `10_run_PPI_3rd_level.sh` run **in the foreground** of the shell that launched them (`xargs -P`, not Slurm). If that shell is your SSH session, closing CMD (or dropping Wi‑Fi) sends SIGHUP and **kills the jobs**. The same tmux/`nohup` pattern applies to `no_slurm/AT-seen-no-go` and `no_slurm/dAT-seen`.
+`02_make_timecourse_files.sh`, `04_run_PPI_1st_level.sh`, `07_run_PPI_2nd_level_Replay.sh` (AT) or `07_run_PPI_2nd_level_VG.sh` (dAT-seen), and `10_run_PPI_3rd_level.sh` run **in the foreground** of the shell that launched them (`xargs -P`, not Slurm). If that shell is your SSH session, closing CMD (or dropping Wi‑Fi) sends SIGHUP and **kills the jobs**. The same tmux/`nohup` pattern applies to `no_slurm/AT-seen-no-go`, `no_slurm/dAT-seen`, and `EVC/no_slurm` (`04_run_EVC_1st_level.sh`, `05_make_anat_masks.sh`, `06_make_evc_roi.sh`).
 
 Use **tmux on the HPC** (Wish), not on Windows. CMD is only the SSH client. Once the script is running *inside* tmux, you can close CMD; the jobs stay on the HPC.
 
