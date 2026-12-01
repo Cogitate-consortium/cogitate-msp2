@@ -5,8 +5,8 @@
 # 3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps.
 # Does **not** delete seed masks, Replay seed timecourses, or Hit EV files
 # unless you pass --with-timecourses (Replay timecourse txt + this pipeline's
-# 02 job markers, plus official and no_slurm AT-seen-no-go 02 markers — those
-# pipelines share derivatives/gppi_timecourse).
+# 02 job markers, plus official/no_slurm AT-seen-go and AT-seen-no-go 02
+# markers — those pipelines share derivatives/gppi_timecourse).
 # Use --with-timecourses after the dummy-volume trim in 02: old untrimmed
 # timecourses are 3 rows too long and must be regenerated.
 #
@@ -22,8 +22,8 @@
 #     timecourses, and Hit EV files stay.
 #   bash 00_reset_for_rerun.sh --with-timecourses --execute
 #     Also delete Replay FFA/LOC seed timecourse txt files and 02 job markers
-#     (this pipeline and official/no_slurm AT-seen-no-go; they share
-#     derivatives/gppi_timecourse). Then re-run 02 before 03.
+#     (this pipeline and the other official/no_slurm AT-seen-go/no-go clones;
+#     they share derivatives/gppi_timecourse). Then re-run 02 before 03.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"
@@ -33,8 +33,6 @@ source "${_CODE_ROOT}/demo_paths.sh"
 set -euo pipefail
 
 GPPI_CODE_ROOT="${_SCRIPT_DIR}"
-NOGO_TC_JOBS="${CODE_PATH}/gPPI_code/AT-seen-no-go/job_files/make_timecourse_files"
-NOSLURM_NOGO_TC_JOBS="${CODE_PATH}/gPPI_code/no_slurm/AT-seen-no-go/job_files/make_timecourse_files"
 FSLFEAT_GPPI="${BIDS_ROOT}/derivatives/fslFeat/gPPI_AT-seen-go"
 FSF_FILES_ROOT="${GPPI_CODE_ROOT}/fsf_files"
 JOB_FILES_ROOT="${GPPI_CODE_ROOT}/job_files"
@@ -55,8 +53,8 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
   (default)           print what would be deleted
   --execute           actually delete
   --with-timecourses  also remove Replay FFA/LOC seed timecourses and 02 job
-                      markers (this pipeline and official/no_slurm AT-seen-no-go;
-                      shared txt files)
+                      markers (this pipeline and the other official/no_slurm
+                      AT-seen-go/no-go clones; shared txt files)
   -h, --help          this message
 
 Kept by default: gppi_seeds/, Replay timecourses (02), HitFace/HitObject EV files.
@@ -141,7 +139,13 @@ _collect_targets() {
         while IFS= read -r p; do
             TARGETS+=("$p")
         done < <(find "$TIMECOURSE_ROOT" -type f -name 'sub-*_ses-V2_task-Replay_run-*_timecourse_*.txt')
-        for sibling in "$NOGO_TC_JOBS" "$NOSLURM_NOGO_TC_JOBS"; do
+        for sibling in \
+            "${CODE_PATH}/gPPI_code/AT-seen-go/job_files/make_timecourse_files" \
+            "${CODE_PATH}/gPPI_code/AT-seen-no-go/job_files/make_timecourse_files" \
+            "${CODE_PATH}/gPPI_code/no_slurm/AT-seen-go/job_files/make_timecourse_files" \
+            "${CODE_PATH}/gPPI_code/no_slurm/AT-seen-no-go/job_files/make_timecourse_files"
+        do
+            [ "$sibling" = "${JOB_FILES_ROOT}/make_timecourse_files" ] && continue
             if [ -d "$sibling" ]; then
                 TARGETS+=("$sibling")
             fi
@@ -170,7 +174,7 @@ else
     echo "mode=DRY-RUN (pass --execute to delete)"
 fi
 if [ "$WITH_TIMECOURSES" -eq 1 ]; then
-    echo "timecourses=WILL REMOVE Replay seed txt + AT-seen-go and AT-seen-no-go 02 markers"
+    echo "timecourses=WILL REMOVE Replay seed txt + official/no_slurm AT-seen-go and AT-seen-no-go 02 markers"
 else
     echo "timecourses=keep (pass --with-timecourses to also reset 02)"
 fi

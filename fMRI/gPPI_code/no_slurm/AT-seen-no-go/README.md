@@ -2,7 +2,7 @@
 
 Local copy of `gPPI_code/AT-seen-no-go/` for hosts **without Slurm**. Gitignored; do not commit.
 
-Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL gPPI: CorrectrejectFace / CorrectrejectObject / seed / two PPI EVs; group cope 4). 02 defaults to `GPPI_NJOBS=16` and prints a 60s ETA. 3rd-level tests both tails as one-sided contrasts at the same z ≥ 3.1 / cluster *p* < 0.05 (`thresh_zstat1` positive, `thresh_zstat2` negative). FEAT maps still go to:
+Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL gPPI: CorrectrejectFace / CorrectrejectObject / seed / two PPI EVs; group cope 4). 3rd-level tests both tails as one-sided contrasts at the same z ≥ 3.1 / cluster *p* < 0.05 (`thresh_zstat1` positive, `thresh_zstat2` negative). FEAT maps still go to:
 
 `{BIDS_ROOT}/derivatives/fslFeat/gPPI_AT-seen-no-go/`
 

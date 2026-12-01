@@ -36,7 +36,7 @@ set fmri(outputdir) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/deriv
 set fmri(tr) 3
 
 # Total volumes
-set fmri(npts) 8
+set fmri(npts) 4
 
 # Delete volumes
 set fmri(ndelete) 0
@@ -158,7 +158,7 @@ set fmri(evs_real) 1
 set fmri(evs_vox) 0
 
 # Number of contrasts
-set fmri(ncon_orig) 21
+set fmri(ncon_orig) 1
 set fmri(ncon_real) 1
 
 # Number of F-tests
@@ -304,7 +304,7 @@ set feat_files(4) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivat
 set fmri(confoundevs) 0
 
 # EV 1 title
-set fmri(evtitle1) "FaceSeenGo"
+set fmri(evtitle1) "AT-seen-go"
 
 # Basic waveform shape (EV 1)
 # 0 : Square
@@ -356,18 +356,6 @@ set fmri(evg3.1) 1
 # Higher-level EV value for EV 1 and input 4
 set fmri(evg4.1) 1
 
-# Higher-level EV value for EV 1 and input 5
-set fmri(evg5.1) 1
-
-# Higher-level EV value for EV 1 and input 6
-set fmri(evg6.1) 1
-
-# Higher-level EV value for EV 1 and input 7
-set fmri(evg7.1) 1
-
-# Higher-level EV value for EV 1 and input 8
-set fmri(evg8.1) 1
-
 # Group membership for input 1
 set fmri(groupmem.1) 1
 
@@ -379,18 +367,6 @@ set fmri(groupmem.3) 1
 
 # Group membership for input 4
 set fmri(groupmem.4) 1
-
-# Group membership for input 5
-set fmri(groupmem.5) 1
-
-# Group membership for input 6
-set fmri(groupmem.6) 1
-
-# Group membership for input 7
-set fmri(groupmem.7) 1
-
-# Group membership for input 8
-set fmri(groupmem.8) 1
 
 # Contrast & F-tests mode
 # real : control real EVs
