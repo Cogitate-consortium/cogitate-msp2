@@ -54,7 +54,7 @@ GPPI_EVENT_SUFFIXES = (
     "MissFaceRight_EV.txt",
 )
 
-PREFER_UPSTREAM_SUFFIXES = (
+UPSTREAM_LR_SUFFIXES = (
     "CorrectrejectFaceLeft_EV.txt",
     "CorrectrejectFaceRight_EV.txt",
     "CorrectrejectObjectLeft_EV.txt",
@@ -371,7 +371,7 @@ def trace_first_level_inputs(
             lines.append(f"  [event EV] missing {psych_name}: {psych_path}")
             missing_up = [
                 event_ev_file(bids_root, sub_code, run, suf)
-                for suf in PREFER_UPSTREAM_SUFFIXES
+                for suf in UPSTREAM_LR_SUFFIXES
                 if not event_ev_file(bids_root, sub_code, run, suf).is_file()
             ]
             if missing_up:

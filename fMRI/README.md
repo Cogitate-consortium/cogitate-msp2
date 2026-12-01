@@ -295,7 +295,7 @@ bash make_3rd_level_inclusion_report.sh
 
 ### 6. gPPI (`gPPI_code/`)
 
-**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen and AT-seen-no-go group maps use `PPI_FFA` cope 3 and `PPI_LOC` cope 4. AT-seen-go uses cope 4 (`ppi_pref_gt_nonpref`) for both seeds.
+**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen group maps use `PPI_FFA` cope 3 and `PPI_LOC` cope 4. AT-seen-go and AT-seen-no-go use cope 4 (`ppi_pref_gt_nonpref`) for both seeds.
 
 Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
 
@@ -402,13 +402,17 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh
 
 #### 6c. AT-seen-no-go (`gPPI_code/AT-seen-no-go/`)
 
-Same preferred-vs-non-preferred FFA/LOC PPI as §6a, for **AT-seen-no-go** (task-Replay, runs 1–4). Psychological EVs are built from **Correctreject** (TrueNegative no-go) face/object trials; prefer files are `*_prefer_{Face,Object}_nogo.txt` (do not overwrite AT-seen-go). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
+Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
+
+Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); regenerate with 02 if those files are missing or still include dummy volumes.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-no-go"
 
-bash 01_create_ev_files.sh          # CorrectrejectFace/Object → *_prefer_{Face,Object}_nogo.txt
-bash 02_make_timecourse_files.sh    # Replay seed timecourses (npts − 3; shared with AT-seen-go)
+bash 00_reset_for_rerun.sh            # dry-run
+bash 00_reset_for_rerun.sh --execute  # keep shared Replay timecourses unless --with-timecourses
+bash 01_create_ev_files.sh          # L/R Correctrejects → *_CorrectrejectFace.txt, *_CorrectrejectObject.txt
+bash 02_make_timecourse_files.sh    # Replay-run seed timecourses (npts − 3; shared with AT-seen-go)
 bash 03_make_fsf_files.sh
 bash 04_run_PPI_1st_level.sh
 bash 05_create_identity_reg_for_2nd_lvl.sh
@@ -418,7 +422,7 @@ bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh
 bash 10_run_PPI_3rd_level.sh
 bash run_average_gppi_in_evc.sh     # → derivatives/gppi/gppi_AT-seen-no-go_evc_*
-python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-no-go/
+python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-no-go/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
 
 bash make_3rd_level_inclusion_report.sh

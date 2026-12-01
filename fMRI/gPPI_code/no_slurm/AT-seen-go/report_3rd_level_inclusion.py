@@ -32,7 +32,7 @@ SPACE = "MNI152NLin2009cAsym"
 MAX_RUNS = 4
 FILTER_COL = "SYNCHRONY_min_seen"
 
-HIT_EV = (
+PSYCH_EV = (
     "HitFace.txt",
     "HitObject.txt",
 )
@@ -54,7 +54,7 @@ GPPI_EVENT_SUFFIXES = (
     "MissFaceRight_EV.txt",
 )
 
-PREFER_UPSTREAM_SUFFIXES = (
+UPSTREAM_LR_SUFFIXES = (
     "HitFaceLeft_EV.txt",
     "HitFaceRight_EV.txt",
     "HitObjectLeft_EV.txt",
@@ -365,13 +365,13 @@ def trace_first_level_inputs(
     if not conf_txt.is_file():
         lines.append(f"  [confound EV] missing: {conf_txt}")
 
-    for hit_name in HIT_EV:
-        hit_path = event_ev_file(bids_root, sub_code, run, hit_name)
-        if not hit_path.is_file():
-            lines.append(f"  [event EV] missing {hit_name}: {hit_path}")
+    for psych_name in PSYCH_EV:
+        psych_path = event_ev_file(bids_root, sub_code, run, psych_name)
+        if not psych_path.is_file():
+            lines.append(f"  [event EV] missing {psych_name}: {psych_path}")
             missing_up = [
                 event_ev_file(bids_root, sub_code, run, suf)
-                for suf in PREFER_UPSTREAM_SUFFIXES
+                for suf in UPSTREAM_LR_SUFFIXES
                 if not event_ev_file(bids_root, sub_code, run, suf).is_file()
             ]
             if missing_up:
