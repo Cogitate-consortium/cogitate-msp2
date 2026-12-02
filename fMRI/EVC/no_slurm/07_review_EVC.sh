@@ -17,7 +17,6 @@ source "${EVC_DIR}/evc_config.sh"
 
 REPORT_DIR="${EVC_CODE_ROOT}/inclusion report"
 REPORT_PY="${_CODE_ROOT}/EVC/report_evc_roi_inclusion.py"
-RAW_DIR="${RAW_DIR:-/mnt/beegfs/XNAT/COGITATE/fMRI/Raw/projects/CoG_fMRI_PhaseII}"
 
 if [ ! -f "$REPORT_PY" ]; then
     echo "ERROR: report script not found: $REPORT_PY" >&2

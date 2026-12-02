@@ -16,6 +16,11 @@ from pathlib import Path
 
 import pandas as pd
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from demo_paths import RAW_DIR as _DP_RAW  # noqa: E402
+
 EVC_SESSION = "ses-V2"
 EVC_TASK = "task-EVCLoc_run-1"
 FEAT_SUFFIX = "analysis-1stROI_space-T1w"
@@ -385,7 +390,7 @@ def main() -> int:
     evc_rois_root = Path(args.evc_rois_root) if args.evc_rois_root else bids_root / "derivatives/evc_rois"
     regressor_root = bids_root / "derivatives/regressoreventfiles"
     freesurfer_root = bids_root / "derivatives/freesurfer"
-    raw_dir = Path(args.raw_dir) if args.raw_dir else Path("/mnt/beegfs/XNAT/COGITATE/fMRI/Raw/projects/CoG_fMRI_PhaseII")
+    raw_dir = Path(args.raw_dir) if args.raw_dir else Path(_DP_RAW)
     report_dir = Path(args.report_dir)
     report_path = report_dir / "evc_roi_inclusion_report.txt"
 

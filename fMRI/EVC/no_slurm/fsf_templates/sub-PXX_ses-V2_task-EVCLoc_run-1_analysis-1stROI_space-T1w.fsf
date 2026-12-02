@@ -30,7 +30,7 @@ set fmri(featwatcher_yn) 0
 set fmri(sscleanup_yn) 0
 
 # Output directory
-set fmri(outputdir) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/fslFeat/EVC/sub-PXX/sub-PXX_ses-V2_task-EVCLoc_run-1_analysis-1stROI_space-T1w.feat"
+set fmri(outputdir) "__BIDS_ROOT__/derivatives/fslFeat/EVC/sub-PXX/sub-PXX_ses-V2_task-EVCLoc_run-1_analysis-1stROI_space-T1w.feat"
 
 # TR(s)
 set fmri(tr) 1.500000 
@@ -245,7 +245,7 @@ set fmri(regstandard_yn) 0
 set fmri(alternateReference_yn) 0
 
 # Standard image
-set fmri(regstandard) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/MNI152NLin2009cAsym_res-01_desc-brain_mask"
+set fmri(regstandard) "__BIDS_ROOT__/MNI152NLin2009cAsym_res-01_desc-brain_mask"
 
 # Search space for registration to standard space
 # 0   : No search
@@ -273,7 +273,7 @@ set fmri(totalVoxels) 249921858
 set fmri(ncopeinputs) 0
 
 # 4D AVW data or FEAT directory (1)
-set feat_files(1) "/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids/derivatives/fmriprep/sub-PXX/ses-V2/func/sub-PXX_ses-V2_task-EVCLoc_run-1_space-T1w_desc-preproc_bold"
+set feat_files(1) "__BIDS_ROOT__/derivatives/fmriprep/sub-PXX/ses-V2/func/sub-PXX_ses-V2_task-EVCLoc_run-1_space-T1w_desc-preproc_bold"
 
 # Add confound EVs text file
 set fmri(confoundevs) 1

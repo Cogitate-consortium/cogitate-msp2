@@ -15,8 +15,6 @@ source "${EVC_DIR}/evc_config.sh"
 
 module load FSL 2>/dev/null || true
 
-TEMPLATE_BIDS_ROOT="/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids"
-
 rewrite_regstandard() {
     local fsf="$1"
     local std
@@ -26,6 +24,12 @@ rewrite_regstandard() {
         sed -i "s|set fmri(regstandard) \".*\"|set fmri(regstandard) \"${std}\"|" "$fsf"
     fi
 }
+
+if [ -z "${BIDS_ROOT:-}" ] || [ ! -d "$BIDS_ROOT" ]; then
+    echo "ERROR: BIDS_ROOT is not a directory: ${BIDS_ROOT:-<unset>}" >&2
+    echo "  export BIDS_ROOT to this host's BIDS tree before 03_make_fsf_files.sh" >&2
+    exit 1
+fi
 
 if ! command -v fslhd >/dev/null 2>&1; then
     echo "ERROR: fslhd not in PATH (load FSL before 03_make_fsf_files.sh)" >&2
@@ -72,12 +76,15 @@ for subj in "${SUBJECTS[@]}"; do
 
     sed -e "s/sub-PXX/sub-${subj}/g" \
         -e "s|__REGRESSOR_EVENT_ROOT__|${REGRESSOR_EVENT_ROOT}|g" \
+        -e "s|__BIDS_ROOT__|${BIDS_ROOT}|g" \
         "$template_fsf" > "$fsf_out"
-    sed -i "s|${TEMPLATE_BIDS_ROOT}|${BIDS_ROOT}|g" "$fsf_out"
     sed -i "s|^set feat_files(1) .*|set feat_files(1) \"${nifti_file}\"|g" "$fsf_out"
     sed -i "s|^set fmri(outputdir) .*|set fmri(outputdir) \"${feat_out}\"|g" "$fsf_out"
     rewrite_regstandard "$fsf_out"
     if ! evc_assert_no_legacy_regressor_paths "$fsf_out"; then
+        exit 1
+    fi
+    if ! evc_assert_resolved_fsf_paths "$fsf_out"; then
         exit 1
     fi
 

@@ -55,6 +55,20 @@ evc_assert_no_legacy_regressor_paths() {
     return 0
 }
 
+# Generated FSFs must use BIDS_ROOT / REGRESSOR_EVENT_ROOT, not cluster or placeholders.
+evc_assert_resolved_fsf_paths() {
+    local file="$1"
+    local line
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r line; do
+        echo "ERROR: ${file} still has a placeholder or cluster path" >&2
+        echo "  export BIDS_ROOT and RAW_DIR for this host; 03 substitutes __BIDS_ROOT__" >&2
+        echo "  line: ${line}" >&2
+        return 1
+    done < <(grep -E '/mnt/beegfs/|/exclude/new/|__BIDS_ROOT__|__REGRESSOR_EVENT_ROOT__' "$file" 2>/dev/null || true)
+    return 0
+}
+
 evc_validate_regressor_root || exit 1
 
 EVC_SESSION="ses-V2"
