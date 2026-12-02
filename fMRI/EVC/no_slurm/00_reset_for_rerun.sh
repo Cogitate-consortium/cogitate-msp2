@@ -2,15 +2,15 @@
 # Reset the EVC localizer / ROI pipeline so 03–07 can be re-run from a clean slate.
 #
 # Removes previous EVC FEAT trees, evc_rois, generated FSFs, job markers,
-# inclusion reports, and the register.dat files 05 wrote into FreeSurfer.
+# and inclusion reports.
 # Official EVC/ and EVC/no_slurm share fslFeat/EVC and evc_rois; this also
 # clears the sibling copy's fsf_files/, job_files/, and inclusion report so
 # the other launcher does not skip on stale markers.
 #
 # Does **not** delete BIDS EVCLoc events.tsv, EVCLoc EV/confound txt files, or
 # 01/02 QC CSVs unless you pass --with-regressors / --with-events.
-# Does **not** touch gPPI FEAT trees, other-task EVs, fMRIPrep, or FreeSurfer
-# recon-all.
+# Does **not** touch gPPI FEAT trees, other-task EVs, fMRIPrep, or anything
+# under FreeSurfer (including register.dat from 05).
 #
 # Default is dry-run. Pass --execute to delete.
 #
@@ -60,9 +60,10 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-regressors] [--with-events
                        (implies --with-regressors)
   -h, --help           this message
 
-Kept by default: BIDS EVCLoc events.tsv, EVCLoc EV/confound files, 01/02 QC.
+Kept by default: BIDS EVCLoc events.tsv, EVCLoc EV/confound files, 01/02 QC,
+FreeSurfer (including register.dat from 05).
 Removed: fslFeat/EVC, evc_rois, this copy and the sibling's fsf_files/job_files
-and inclusion report, plus FreeSurfer sub-*/register.dat from 05.
+and inclusion report.
 FEAT will not overwrite existing .feat dirs; 06 skips existing MNI ROIs.
 Do not run this while 04/05/06 jobs are still running.
 EOF
@@ -104,11 +105,20 @@ _assert_safe() {
             ;;
     esac
     case "$path" in
-        "$bids"|"$code"|"$evc_dir"|"$sibling"|"$code_root"|"$bids/derivatives"|"$bids/derivatives/fslFeat"|"$bids/derivatives/regressoreventfiles"|"$bids/derivatives/exclude"|"$bids/derivatives/freesurfer"|"$code_root/EVC"|"$code_root/gPPI_code")
-            echo "ERROR: refusing to delete root path: ${path}" >&2
+        "$bids"|"$code"|"$evc_dir"|"$sibling"|"$code_root"|"$bids/derivatives"|"$bids/derivatives/fslFeat"|"$bids/derivatives/regressoreventfiles"|"$bids/derivatives/exclude"|"$bids/derivatives/freesurfer"|"$bids/derivatives/freesurfer"/*|"$code_root/EVC"|"$code_root/gPPI_code")
+            echo "ERROR: refusing to delete root or FreeSurfer path: ${path}" >&2
             exit 1
             ;;
     esac
+    if [ -n "${FREESURFER_ROOT:-}" ]; then
+        local fs="${FREESURFER_ROOT%/}"
+        case "$path" in
+            "$fs"|"$fs"/*)
+                echo "ERROR: refusing to delete FreeSurfer path: ${path}" >&2
+                exit 1
+                ;;
+        esac
+    fi
 }
 
 _add_children() {
@@ -135,14 +145,6 @@ _collect_targets() {
         TARGETS+=("${SIBLING}/inclusion report")
         _add_children "${SIBLING}/fsf_files"
         _add_children "${SIBLING}/job_files"
-    fi
-
-    if [ -d "$FREESURFER_ROOT" ]; then
-        shopt -s nullglob
-        for p in "${FREESURFER_ROOT}"/sub-*/register.dat "${FREESURFER_ROOT}"/sub-*/register.dat.*; do
-            TARGETS+=("$p")
-        done
-        shopt -u nullglob
     fi
 
     if [ "$WITH_REGRESSORS" -eq 1 ]; then
