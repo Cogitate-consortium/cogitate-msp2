@@ -215,6 +215,7 @@ bash 03_make_fsf_files.sh
 
 # 4. Input: FSF, fMRIPrep BOLD → Output: fslFeat/EVC/sub-{code}/*.feat
 bash 04_run_EVC_1st_level.sh
+# bash check_1st_level_status.sh   # counts + ETA (Wish: EVC/no_slurm/)
 
 # 5. Input: FreeSurfer V1/V2 labels, T1w → Output: evc_rois/sub-{code}/anat/*_V1V2.nii.gz
 #    (can run in parallel with step 4)

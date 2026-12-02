@@ -52,7 +52,7 @@ source "${EVC_DIR}/evc_config.sh" || job_fail "failed to source evc_config.sh"
 fs_subj_dir="${FREESURFER_ROOT}/${SUBJ_ID}"
 anat_dir="${EVC_ROIS_ROOT}/${SUBJ_ID}/anat"
 done_marker="${anat_dir}/.${SUBJ_ID}_V1V2_T1w.done"
-t1w="${BIDS_ROOT}/${SUBJ_ID}/${T1W_ANAT_SESSION}/anat/${SUBJ_ID}_${T1W_ANAT_SESSION}_acq-anat_run-1_T1w.nii.gz"
+t1w="${T1W_PATH:-${BIDS_ROOT}/${SUBJ_ID}/${T1W_ANAT_SESSION}/anat/${SUBJ_ID}_${T1W_ANAT_SESSION}_acq-anat_run-1_T1w.nii.gz}"
 
 [ -f "${fs_subj_dir}/scripts/recon-all.done" ] || job_fail "FreeSurfer not finished: ${fs_subj_dir}"
 [ -f "$t1w" ] || job_fail "missing T1w: ${t1w}"

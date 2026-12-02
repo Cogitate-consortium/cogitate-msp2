@@ -44,7 +44,7 @@ if ! command -v flirt >/dev/null 2>&1; then
     exit 1
 fi
 if ! python3 -c "import nibabel, numpy" >/dev/null 2>&1; then
-    echo "ERROR: python3 needs nibabel and numpy (activate cogitate_fmri before 06_make_evc_roi.sh)" >&2
+    echo "ERROR: python3 needs nibabel and numpy (module load cogitate_fmri before 06_make_evc_roi.sh)" >&2
     exit 1
 fi
 

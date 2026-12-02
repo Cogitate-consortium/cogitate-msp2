@@ -15,18 +15,27 @@ source "${EVC_DIR}/evc_config.sh"
 JOB_FILES_ROOT="${EVC_CODE_ROOT}/job_files/run_make_anat_masks"
 SLURM_TEMPLATE="${EVC_CODE_ROOT}/slurm_templates/EVC_anat_masks.sh"
 
-# Prefer ses-V2 T1w; fall back to ses-V1. Sets T1W_ANAT_SESSION and t1w on success.
+# Prefer ses-V2 T1w; fall back to ses-V1. Sets T1W_ANAT_SESSION, T1W_PATH, t1w.
 evc_resolve_t1w_anat() {
     local subj_id="$1"
-    local ses
+    local ses name
     for ses in ses-V2 ses-V1; do
-        t1w="${BIDS_ROOT}/${subj_id}/${ses}/anat/${subj_id}_${ses}_acq-anat_run-1_T1w.nii.gz"
-        if [ -f "$t1w" ]; then
-            T1W_ANAT_SESSION="$ses"
-            return 0
-        fi
+        for name in \
+            "${subj_id}_${ses}_acq-anat_run-1_T1w.nii.gz" \
+            "${subj_id}_${ses}_acq-anat_T1w.nii.gz" \
+            "${subj_id}_${ses}_run-1_T1w.nii.gz" \
+            "${subj_id}_${ses}_T1w.nii.gz"
+        do
+            t1w="${BIDS_ROOT}/${subj_id}/${ses}/anat/${name}"
+            if [ -f "$t1w" ]; then
+                T1W_ANAT_SESSION="$ses"
+                T1W_PATH="$t1w"
+                return 0
+            fi
+        done
     done
     t1w=""
+    T1W_PATH=""
     T1W_ANAT_SESSION=""
     return 1
 }
@@ -113,6 +122,7 @@ EOF
         printf 'export SUBJ_ID=%q\n' "$subj_id"
         printf 'export EVC_DIR=%q\n' "$EVC_DIR"
         printf 'export T1W_ANAT_SESSION=%q\n' "$T1W_ANAT_SESSION"
+        printf 'export T1W_PATH=%q\n' "$T1W_PATH"
         awk '/^### EVC_EXPORT_BLOCK_INSERT ###$/ {f=1; next} f' "$SLURM_TEMPLATE"
     } > "$slurm_script"
 

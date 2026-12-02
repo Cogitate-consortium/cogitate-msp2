@@ -93,6 +93,10 @@ for subj in "${SUBJECTS[@]}"; do
 done
 
 echo ">> wrote ${n_ok} FSF(s); errors=${n_err}"
-if [ "$n_err" -gt 0 ] || [ "$n_ok" -eq 0 ]; then
+if [ "$n_ok" -eq 0 ]; then
+    echo "ERROR: no FSF files written" >&2
     exit 1
+fi
+if [ "$n_err" -gt 0 ]; then
+    echo "WARN: ${n_err} subject(s) skipped (missing T1w BOLD or npts); 04 will omit them" >&2
 fi

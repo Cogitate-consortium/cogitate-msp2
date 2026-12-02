@@ -12,13 +12,14 @@ Local copy of `EVC/` for hosts **without Slurm**. Science, FSFs, and BIDS **outp
 FSL (`feat`, `flirt`, `fslmaths`, `fslhd`, `fslstats`) must already be on `PATH`. 05 needs FreeSurfer (`bbregister`, `mri_label2vol`). 06 needs ANTs (`antsApplyTransforms`). There is no `module load` inside the job scripts.
 
 ```bash
+module load cogitate_fmri                            # pandas, numpy, nibabel (01/02/06/07)
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids   # adjust
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"          # this clone
 export RAW_DIR=/path/to/raw                          # Presentation logs: {sub}/{sub}_MR_V2/RESOURCES/BEHEVCLoc/
 # export EVC_NJOBS=12                                 # 04/05/06 default 12 (or GPPI_NJOBS if set)
 ```
 
-01 fails immediately if `RAW_DIR` is missing. Load FSL (and set `FSLDIR`) before 03/04; FreeSurfer before 05; ANTs before 06.
+Load this **inside tmux** before 01–07. 01 fails immediately if `RAW_DIR` is missing. Load FSL (and set `FSLDIR`) before 03/04; FreeSurfer before 05; ANTs before 06. If you interrupt 04/05/06 after markers are written, delete the `.run` files (or they will be skipped as still queued).
 
 Delete a job’s `.run` marker under `job_files/` to retry a failed step. 06 skips subjects that already have `*_evc_300_V1V2.nii.gz` — remove those MNI masks to rebuild after the T1w→MNI warp fix.
 
@@ -45,6 +46,7 @@ bash 01_create_events_tsv.sh
 bash 02_create_regressor_txt_files.sh
 bash 03_make_fsf_files.sh
 bash 04_run_EVC_1st_level.sh
+bash check_1st_level_status.sh      # counts + ETA (uses EVC_NJOBS)
 bash 05_make_anat_masks.sh          # can overlap with 04
 bash 06_make_evc_roi.sh
 bash 07_review_EVC.sh

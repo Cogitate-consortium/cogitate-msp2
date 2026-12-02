@@ -33,7 +33,7 @@ Do this **inside tmux**. A new session does not keep modules/conda from an old S
 cd ~/cogitate-msp2/fMRI/gPPI_code/no_slurm/AT-seen-go
 
 module load fsl/6.0.7.23
-# conda activate cogitate_fmri   # if this step needs it
+# module load cogitate_fmri   # python steps (EVC 01/02/06/07; gPPI 01/12)
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"
 # export GPPI_NJOBS=12

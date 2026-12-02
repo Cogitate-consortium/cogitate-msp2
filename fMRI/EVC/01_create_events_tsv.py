@@ -313,4 +313,6 @@ if __name__ == '__main__':
     )
     if failed_subjects:
         print('>> failed/skipped:', ', '.join(failed_subjects))
+    if n_pass + n_warn == 0:
+        print('ERROR: no events.tsv written (all subjects skipped or errored)', file=sys.stderr)
         sys.exit(1)
