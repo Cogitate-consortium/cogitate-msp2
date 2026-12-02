@@ -84,8 +84,6 @@ outputLogFilePattern = os.path.join(
 outputErrorFlagPattern = os.path.join(
     BIDS_ROOT,
     'derivatives',
-    'exclude',
-    'new',
     'logfilechecks',
     'sub-{sub}_ses-{ses}-EVCLoc_errorFlags.csv',
 )

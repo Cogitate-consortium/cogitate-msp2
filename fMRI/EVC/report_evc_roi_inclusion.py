@@ -116,8 +116,6 @@ def events_qc_path(bids_root: Path, sub_code: str) -> Path:
     return (
         bids_root
         / "derivatives"
-        / "exclude"
-        / "new"
         / "logfilechecks"
         / f"sub-{sub_code}_ses-V2-EVCLoc_errorFlags.csv"
     )
@@ -159,8 +157,6 @@ def regressor_status_path(bids_root: Path, sub_code: str) -> Path:
     return (
         bids_root
         / "derivatives"
-        / "exclude"
-        / "new"
         / "logfilechecks"
         / f"sub-{sub_code}_ses-V2-EVCLoc_regressor_status.csv"
     )

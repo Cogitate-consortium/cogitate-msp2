@@ -23,10 +23,15 @@ FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 REGRESSOR_EVENT_ROOT="${REGRESSOR_EVENT_ROOT:-${BIDS_ROOT}/derivatives/regressoreventfiles}"
 EVC_ROIS_ROOT="${EVC_ROIS_ROOT:-${BIDS_ROOT}/derivatives/evc_rois}"
 
-# Reject legacy derivatives/regressoreventfiles (without exclude/new).
+# Require derivatives/regressoreventfiles (not exclude/new).
 evc_validate_regressor_root() {
     case "${REGRESSOR_EVENT_ROOT}" in
-        */derivatives/regressoreventfiles) return 0 ;;
+        */exclude/new/*)
+            echo "ERROR: REGRESSOR_EVENT_ROOT must be derivatives/regressoreventfiles (not exclude/new)" >&2
+            echo "  got: ${REGRESSOR_EVENT_ROOT}" >&2
+            return 1
+            ;;
+        */derivatives/regressoreventfiles|*/derivatives/regressoreventfiles/) return 0 ;;
         *)
             echo "ERROR: REGRESSOR_EVENT_ROOT must be under derivatives/regressoreventfiles" >&2
             echo "  got: ${REGRESSOR_EVENT_ROOT}" >&2
@@ -40,14 +45,13 @@ evc_assert_no_legacy_regressor_paths() {
     local line
     [[ -f "$file" ]] || return 0
     while IFS= read -r line; do
-        if [[ "$line" == *"/derivatives/regressoreventfiles/"* ]] \
-            && [[ "$line" != *"/derivatives/regressoreventfiles/"* ]]; then
-            echo "ERROR: ${file} uses legacy derivatives/regressoreventfiles path" >&2
+        if [[ "$line" == *"/exclude/new/"* ]]; then
+            echo "ERROR: ${file} uses legacy exclude/new path" >&2
             echo "  use: ${REGRESSOR_EVENT_ROOT}/" >&2
             echo "  line: ${line}" >&2
             return 1
         fi
-    done < <(grep -E '/derivatives/regressoreventfiles/' "$file" 2>/dev/null || true)
+    done < <(grep -E '/exclude/new/' "$file" 2>/dev/null || true)
     return 0
 }
 

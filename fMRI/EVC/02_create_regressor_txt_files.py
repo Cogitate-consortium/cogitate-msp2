@@ -55,10 +55,15 @@ SUBJECT_CSV = os.environ.get('SUBJECT_CSV', str(_SUBCSV))
 
 
 def _assert_canonical_regressor_root(root):
-    norm = os.path.normpath(root).replace('\\', '/')
-    if '/derivatives/regressoreventfiles' not in norm:
+    norm = os.path.normpath(os.path.abspath(root)).replace('\\', '/')
+    if '/exclude/new/' in norm:
         raise ValueError(
-            'REGRESSOR_EVENT_ROOT must be under derivatives/regressoreventfiles: '
+            'REGRESSOR_EVENT_ROOT must be derivatives/regressoreventfiles '
+            f'(not exclude/new): {root}'
+        )
+    if not norm.endswith('/derivatives/regressoreventfiles'):
+        raise ValueError(
+            'REGRESSOR_EVENT_ROOT must be .../derivatives/regressoreventfiles: '
             f'{root}'
         )
 
@@ -82,8 +87,6 @@ events_tsv_pattern = os.path.join(
 events_qc_pattern = os.path.join(
     BIDS_ROOT,
     'derivatives',
-    'exclude',
-    'new',
     'logfilechecks',
     'sub-{sub}_ses-{ses}-EVCLoc_errorFlags.csv',
 )
@@ -106,8 +109,6 @@ confound_output_pattern = os.path.join(
 output_status_pattern = os.path.join(
     BIDS_ROOT,
     'derivatives',
-    'exclude',
-    'new',
     'logfilechecks',
     'sub-{sub}_ses-{ses}-EVCLoc_regressor_status.csv',
 )

@@ -35,7 +35,7 @@ set -euo pipefail
 FSLFEAT_EVC="${FSLFEAT_ROOT}/EVC"
 JOB_FILES_ROOT="${EVC_CODE_ROOT}/job_files"
 REPORT_DIR="${EVC_CODE_ROOT}/inclusion report"
-QC_DIR="${BIDS_ROOT}/derivatives/exclude/new/logfilechecks"
+QC_DIR="${BIDS_ROOT}/derivatives/logfilechecks"
 
 if [ -d "${EVC_DIR}/no_slurm" ]; then
     SIBLING="${EVC_DIR}/no_slurm"
@@ -105,7 +105,7 @@ _assert_safe() {
             ;;
     esac
     case "$path" in
-        "$bids"|"$code"|"$evc_dir"|"$sibling"|"$code_root"|"$bids/derivatives"|"$bids/derivatives/fslFeat"|"$bids/derivatives/regressoreventfiles"|"$bids/derivatives/exclude"|"$bids/derivatives/freesurfer"|"$bids/derivatives/freesurfer"/*|"$code_root/EVC"|"$code_root/gPPI_code")
+        "$bids"|"$code"|"$evc_dir"|"$sibling"|"$code_root"|"$bids/derivatives"|"$bids/derivatives/fslFeat"|"$bids/derivatives/regressoreventfiles"|"$bids/derivatives/logfilechecks"|"$bids/derivatives/exclude"|"$bids/derivatives/freesurfer"|"$bids/derivatives/freesurfer"/*|"$code_root/EVC"|"$code_root/gPPI_code")
             echo "ERROR: refusing to delete root or FreeSurfer path: ${path}" >&2
             exit 1
             ;;
