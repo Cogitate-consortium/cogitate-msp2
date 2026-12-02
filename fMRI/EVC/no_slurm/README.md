@@ -50,6 +50,7 @@ bash check_1st_level_status.sh      # counts + ETA (uses EVC_NJOBS)
 bash 05_make_anat_masks.sh          # can overlap with 04
 bash 06_make_evc_roi.sh
 bash 07_review_EVC.sh
+bash 08_average_evc_rois.sh    # group overlap volume (fsleyes)
 ```
 
 04 / 05 / 06 run jobs in parallel with `xargs -P "$EVC_NJOBS"` (`FSLPARALLEL=0` so FEAT does not call `fsl_sub`).

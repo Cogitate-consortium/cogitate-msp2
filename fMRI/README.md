@@ -226,6 +226,9 @@ bash 06_make_evc_roi.sh
 
 # 7. Input: above outputs → Output: EVC/inclusion report/evc_roi_inclusion_report.txt
 bash 07_review_EVC.sh
+
+# 8. Mean overlap of 06 MNI ROIs → evc_rois/group/evc_300_V1V2_{mean,n}.nii.gz
+bash 08_average_evc_rois.sh
 ```
 
 On a host without Slurm (Wish), use `EVC/no_slurm/` instead: same BIDS outputs, local `xargs -P` for 04/05/06. See `EVC/no_slurm/README.md`.
