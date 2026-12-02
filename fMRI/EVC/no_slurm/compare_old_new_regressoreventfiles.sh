@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare exclude/new vs exclude/old regressoreventfiles for SYNCHRONY_min_seen.
+# Compare EVCLoc EVs/confounds in exclude/new vs exclude/old (SYNCHRONY_min_seen).
 # Prints nothing per file when both copies exist and match.
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

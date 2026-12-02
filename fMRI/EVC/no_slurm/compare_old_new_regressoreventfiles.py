@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compare exclude/new vs exclude/old regressoreventfiles for SYNCHRONY_min_seen.
+"""Compare EVCLoc EVs/confounds in exclude/new vs exclude/old (SYNCHRONY_min_seen).
 
-For each TRUE subject, walk ses-V2 (event txt + confound_event_files).
-Print a line only when a file is missing on one side or the two copies differ.
-Silent per file when both exist and contents match.
+For each TRUE subject, check task-EVCLoc files under ses-V2 (TLBR, TRBL,
+buttonPress, confounds, plus any extra *EVCLoc* txt). Print a line only when a
+file is missing on one side or the two copies differ.
 
 Usage (Wish):
   python3 compare_old_new_regressoreventfiles.py
@@ -27,6 +27,18 @@ from demo_paths import BIDS_ROOT as _DP_BIDS, SUBJECT_CSV as _DP_SUBCSV  # noqa:
 
 SESSION = "ses-V2"
 COLUMN = "SYNCHRONY_min_seen"
+EVC_TASK = "task-EVCLoc_run-1"
+EVENT_TYPES = ("TLBR", "TRBL", "buttonPress")
+
+
+def is_evc_rel(rel: str) -> bool:
+    return "EVCLoc" in Path(rel).name
+
+
+def expected_evc_rels(sub_id: str) -> list[str]:
+    evs = [f"{sub_id}_{SESSION}_{EVC_TASK}_{ev}_EV.txt" for ev in EVENT_TYPES]
+    conf = f"confound_event_files/{sub_id}_{SESSION}_{EVC_TASK}_confounds.txt"
+    return evs + [conf]
 
 
 def load_subjects(csv_path: Path) -> list[str]:
@@ -48,7 +60,8 @@ def list_rel_files(ses_dir: Path) -> dict[str, Path]:
     for path in ses_dir.rglob("*"):
         if path.is_file():
             rel = path.relative_to(ses_dir).as_posix()
-            out[rel] = path
+            if is_evc_rel(rel):
+                out[rel] = path
     return out
 
 
@@ -63,18 +76,9 @@ def compare_subject(code: str, new_root: Path, old_root: Path) -> int:
     new_files = list_rel_files(new_ses)
     old_files = list_rel_files(old_ses)
     n_issues = 0
+    rels = set(expected_evc_rels(sub_id)) | set(new_files) | set(old_files)
 
-    if not new_ses.is_dir() and not old_ses.is_dir():
-        report(sub_id, "MISSING_BOTH", str(Path(sub_id) / SESSION))
-        return 1
-    if not new_ses.is_dir():
-        report(sub_id, "ONLY_OLD", str(Path(sub_id) / SESSION) + f" ({len(old_files)} files)")
-        return 1
-    if not old_ses.is_dir():
-        report(sub_id, "ONLY_NEW", str(Path(sub_id) / SESSION) + f" ({len(new_files)} files)")
-        return 1
-
-    for rel in sorted(set(new_files) | set(old_files)):
+    for rel in sorted(rels):
         in_new = rel in new_files
         in_old = rel in old_files
         if in_new and not in_old:
@@ -82,6 +86,9 @@ def compare_subject(code: str, new_root: Path, old_root: Path) -> int:
             n_issues += 1
         elif in_old and not in_new:
             report(sub_id, "ONLY_OLD", rel)
+            n_issues += 1
+        elif not in_new and not in_old:
+            report(sub_id, "MISSING_BOTH", rel)
             n_issues += 1
         elif not filecmp.cmp(new_files[rel], old_files[rel], shallow=False):
             report(sub_id, "DIFFER", rel)
@@ -92,7 +99,7 @@ def compare_subject(code: str, new_root: Path, old_root: Path) -> int:
 def main() -> int:
     bids = Path(os.environ.get("BIDS_ROOT", str(_DP_BIDS)))
     p = argparse.ArgumentParser(
-        description="Compare exclude/new vs exclude/old regressoreventfiles (SYNCHRONY_min_seen)."
+        description="Compare EVCLoc files in exclude/new vs exclude/old (SYNCHRONY_min_seen)."
     )
     p.add_argument(
         "--new-root",
