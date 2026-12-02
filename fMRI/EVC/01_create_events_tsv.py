@@ -56,12 +56,11 @@ from demo_paths import (  # noqa: E402
     BIDS_ROOT as _DP_BIDS,
     CODE_PATH as _DP_CODE,
     SUBJECT_CSV as _DP_SUBCSV,
-    RAW_DIR as _DP_RAW,
 )
 
 BIDS_ROOT = os.environ.get('BIDS_ROOT', str(_DP_BIDS))
 CODE_PATH = os.environ.get('CODE_PATH', str(_DP_CODE))
-RAW_DIR = os.environ.get('RAW_DIR', str(_DP_RAW))
+RAW_DIR = os.environ.get('RAW_DIR', '/path/to/raw')
 
 logPathPattern = os.path.join(
     RAW_DIR, '{sub}', '{sub}_MR_{ses}', 'RESOURCES', 'BEHEVCLoc', ''
