@@ -44,6 +44,7 @@ bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh
 bash 10_run_PPI_3rd_level.sh
 bash run_average_gppi_in_evc.sh
+bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
 python3 12_gppi_group_analysis_BF.py
 python3 13_gppi_group_level_tables_BF.py
 
