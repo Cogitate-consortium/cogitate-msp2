@@ -28,7 +28,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 **Python packages (core pipelines):** `numpy`, `pandas`
 
-**Python packages (gPPI Bayes Factor, §6 steps 12–13):** `nibabel`, `pingouin`
+**Python packages (gPPI group tables, §6 steps 12–14):** `nibabel`, `pingouin` (12 only)
 
 **Python packages (decoding, §8):** `scikit-learn`, `scipy`, `nilearn`, `mne`, `matplotlib` — see [decoding/readme.md](decoding/readme.md)
 
@@ -118,6 +118,7 @@ See **Sample data and demo** below.
 | `{BIDS_ROOT}/derivatives/regressoreventfiles/` | FSL 3-column event files and confounds                |
 | `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `gPPI_*/`, `FIR/`, `EVC/`) |
 | `{BIDS_ROOT}/derivatives/bf/`                  | gPPI group Bayes Factor maps and ROI summary CSVs     |
+| `{BIDS_ROOT}/derivatives/gppi/`                | EVC ROI means, frequentist 3rd-level ROI voxel counts |
 | `{CODE_PATH}/<pipeline>/fsf_files/`            | Generated FSF design files                            |
 | `{CODE_PATH}/<pipeline>/job_files/`            | SLURM submission markers and logs                     |
 
@@ -338,13 +339,14 @@ bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_dAT-seen
 bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/dAT-seen/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
+python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/dAT-seen/
 
 bash make_3rd_level_inclusion_report.sh
 bash inspect_2nd_level_for_3rd.sh
 bash run_copy_gppi_2nd_lvl_for_evc.sh   # → derivatives/gppi/dAT-seen/2nd_lvl/
 ```
 
-Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pingouin) and summarize `% voxels with BF > 3` per theory ROI (GNW / IIT). Override paths with `$BIDS_ROOT` / `$MASKS_PATH` if needed.
+Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pingouin) and summarize `% voxels with BF > 3` per theory ROI (GNW / IIT). Step **14** counts cluster-corrected 3rd-level voxels (`thresh_zstat1` / `thresh_zstat2`) in the same ROIs (needs 10, not 12). Override paths with `$BIDS_ROOT` / `$MASKS_PATH` if needed.
 
 #### 6b. AT-seen-go (`gPPI_code/AT-seen-go/`)
 
@@ -373,6 +375,7 @@ bash run_average_gppi_in_evc.sh     # → derivatives/gppi/gppi_AT-seen-go_evc_*
 bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-go/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
+python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-go/
 
 bash make_3rd_level_inclusion_report.sh
 bash inspect_2nd_level_for_3rd.sh
@@ -406,6 +409,7 @@ bash run_average_gppi_in_evc.sh     # → derivatives/gppi/gppi_AT-seen-no-go_ev
 bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-no-go/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
+python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-no-go/
 
 bash make_3rd_level_inclusion_report.sh
 bash inspect_2nd_level_for_3rd.sh

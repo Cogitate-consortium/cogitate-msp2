@@ -47,6 +47,7 @@ bash run_average_gppi_in_evc.sh
 bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
 python3 12_gppi_group_analysis_BF.py
 python3 13_gppi_group_level_tables_BF.py
+python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts; needs 10, not 12
 
 bash make_3rd_level_inclusion_report.sh
 bash inspect_2nd_level_for_3rd.sh
