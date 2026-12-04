@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers for 2nd-level FEAT when 1st-level used regstandard_yn=0 (fMRIPrep MNI BOLD).
-# Source from pipeline scripts (FIR/04, activation/02, gPPI/05); requires FSL in PATH.
+# Source from pipeline scripts (activation/02 and /05, FIR/04 and /07, gPPI/05 and /08);
+# requires FSL in PATH.
 #
 # Provides: resolve_func_ref, create_identity_reg, spot_check_identity_reg,
 #           run_identity_reg_and_qc, write_identity_reg_marker,
@@ -49,7 +50,7 @@ _bold_path_candidates() {
     fi
 }
 
-# Resolve fMRIPrep BOLD path from design.fsf (may omit .nii.gz or use legacy roots).
+# Resolve fMRIPrep BOLD path from design.fsf (may omit .nii.gz or use an alternate fmriprep root).
 resolve_bold_path() {
     local raw="$1"
     local -a candidates=()

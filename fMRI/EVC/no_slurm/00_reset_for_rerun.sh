@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reset the EVC localizer / ROI pipeline so 03–07 can be re-run from a clean slate.
+# Reset the EVC localizer / ROI pipeline so 03–08 can be re-run from a clean slate.
 #
 # Removes previous EVC FEAT trees, evc_rois, generated FSFs, job markers,
 # and inclusion reports.
@@ -49,7 +49,7 @@ WITH_EVENTS=0
 
 usage() {
     cat <<EOF
-Reset EVC localizer outputs for a re-run (03–07 by default).
+Reset EVC localizer outputs for a re-run (03–08 by default).
 
 Usage: bash 00_reset_for_rerun.sh [--execute] [--with-regressors] [--with-events]
 

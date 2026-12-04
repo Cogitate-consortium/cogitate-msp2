@@ -6,7 +6,7 @@ Primary checks (always on):
   - report.html exists and does not contain 'Error' or 'ERROR' (same heuristic as
     02_run_fsf_feat_analyses.py check_1st_level_feat_dirs)
   - report_log.html: if present, same Error / ERROR scan (detailed FEAT log);
-    absence alone does not fail (older layouts may omit it)
+    absence alone does not fail (report_log.html is optional)
 
 Additional heuristics (unless --relaxed):
   - design.fsf should exist (written when FEAT sets up the analysis)

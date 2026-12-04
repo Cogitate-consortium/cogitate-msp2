@@ -4,9 +4,10 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # After 2nd-level activation FEAT (.gfeat), create dummy reg/ at each subject's 2nd-level
-# .gfeat root (legacy path for inputtype 1 + parent .gfeat inputs). Current activation
-# 3rd level uses inputtype 2 (cope/varcope .nii.gz) and does not call this script.
-# Run after 04_run_2nd_level.sh if reverting to parent-.gfeat 3rd-level FSFs.
+# .gfeat root for 3rd-level FEAT (inputtype 1 + copeN.feat inputs). Face uses cope1.feat,
+# object uses cope2.feat.
+#
+# Run after 04_run_2nd_level.sh; before 06_make_fsf_files_3rdlevel.sh.
 #
 # Usage: bash 05_create_identity_reg_for_3rd_lvl.sh
 #

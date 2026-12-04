@@ -9,7 +9,8 @@
 # copeN.feat are included. Removes any previous N*_analysis-3rdGLM_* FSFs in
 # fsf_files/group/ first. Writes input lists and one combined inclusion report.
 #
-# Run after 04_run_2nd_level.sh; before 07_run_3rd_level.sh.
+# Run after 04_run_2nd_level.sh and 05_create_identity_reg_for_3rd_lvl.sh;
+# before 07_run_3rd_level.sh.
 #
 # Usage: bash 06_make_fsf_files_3rdlevel.sh
 

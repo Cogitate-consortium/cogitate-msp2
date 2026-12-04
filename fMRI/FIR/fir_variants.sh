@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# FIR analysis: combined Seen/Unseen (face + object) regressors.
-# Source this file, then call fir_set_variant and use exported variables.
+# Combined Seen/Unseen FIR (face + object). Source this file, then call
+# fir_set_variant FIR and use the exported variables.
 #
-# All pipeline steps (01–10) use the same subject cohort:
-#   BASELINE_min_seen_unseen == TRUE
+# All pipeline steps (01–10) use BASELINE_min_seen_unseen == TRUE.
 
 FIR_ALL_VARIANTS=(FIR)
 FIR_SUBJECT_FILTER_COL=BASELINE_min_seen_unseen
 
-# 3rd-level group FEAT: pool 2nd-level copes 1–42 per variant (07–09).
+# 3rd-level group FEAT: pool 2nd-level copes 1–42 (07–09).
 FIR_3RD_COPES=($(seq 1 42))
 
 fir_set_variant() {

@@ -50,7 +50,7 @@ if [ "$n_removed_fsf" -gt 0 ]; then
 fi
 
 {
-    echo "# FIR 3rd-level — 2nd-level cope inclusion report (all variants/copes)"
+    echo "# FIR 3rd-level — 2nd-level cope inclusion report (copes 1–42)"
     echo "# date=$(date -Iseconds)"
     echo "# filter=${FIR_SUBJECT_FILTER_COL}"
     echo ""

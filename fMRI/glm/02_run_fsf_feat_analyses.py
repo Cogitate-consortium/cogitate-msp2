@@ -57,7 +57,7 @@ Analysis labels must match the fsf file template names!
 desc: (optional) description of analysis
 label: session and task key-value pairs plus run- prefix (e.g. ses-V2_task-VG_run-)
 suffix: analysis type and space (e.g. analysis-1stGLM_space-MNI152NLin2009cAsym)
-fsf_file: path to fsf templates relative to bids_dir
+fsf_file: path to fsf templates relative to CODE_PATH
 runs: number of runs
 walltime: hours required to process run (submitted as job)
 memory: gb memory required to process run (submitted as job)

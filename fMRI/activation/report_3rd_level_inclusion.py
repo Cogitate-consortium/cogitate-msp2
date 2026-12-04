@@ -2,7 +2,7 @@
 """
 Build activation 3rd-level inclusion report with trace-back for excluded subjects.
 
-Reads 05 included_subjects_report.txt, optional 04 included_runs_report.txt, and
+Reads 06 included_subjects_report.txt, optional 04 included_runs_report.txt, and
 checks derivative paths required for 1st / 2nd / 3rd-level FEAT.
 """
 
@@ -569,14 +569,14 @@ def write_report(
             included_subs = []
             included_codes = set()
             lines.append(
-                f"## analysis={spec.label}\tWARNING=no section in 05 inclusion report"
+                f"## analysis={spec.label}\tWARNING=no section in 06 inclusion report"
             )
 
-        # Subjects in CSV filter but not in 05 included list
+        # Subjects in CSV filter but not in 06 included list
         for code in candidates:
             if code not in included_codes and code not in excluded_map:
                 excluded_map[code] = (
-                    "not listed in 05 inclusion report (filtered out or not processed)",
+                    "not listed in 06 inclusion report (filtered out or not processed)",
                     "",
                 )
 

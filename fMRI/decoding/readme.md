@@ -42,6 +42,7 @@ Below is a full list of scripts in this repository, organized by function, with 
 - **`Exp2_roi_category_generalization_forSlurm.py`** — ROI category decoding and VG↔Replay **generalization**.  
 - **`Exp2_roi_category_subsample.sh`** — SLURM wrapper for ROI **category** decoding with **subsampling**.  
 - **`Exp2_roi_category_subsample_forSlurm.py`** — ROI category decoding with **subsampling** (trial balancing).  
+- **`Exp2_roi_location.sh`** — SLURM wrapper for ROI **location** decoding (VG↔Replay generalization).  
 - **`Exp2_roi_location_generalization_forSlurm.py`** — ROI **location** decoding (Left vs Right) with VG↔Replay generalization.  
 - **`Exp2_roi_location_subsample.sh`** — SLURM wrapper for ROI **location** decoding with subsampling.  
 - **`Exp2_roi_location_subsample_forSlurm.py`** — ROI location decoding with **subsampling**.  
@@ -106,6 +107,7 @@ Below is a full list of scripts in this repository, organized by function, with 
 - **`Exp2_searchlight_seenUnseen_group_forSlurm.py`** — Group-level Seen vs Unseen inference.  
 - **`Exp2_searchlight_seen-unseen_group.sh`** — SLURM wrapper for **group-level Seen–Unseen (subsampled)** inference.  
 - **`Exp2_searchlight_seen-unseen_group_forSlurm.py`** — Group-level Seen–Unseen (subsampled) inference.  
+- **`Exp2_searchlight_seen-unseen_group.py`** — Local hardcoded group script (not CLI); prefer the `.sh` wrapper.  
 
 ---
 
@@ -130,8 +132,8 @@ Below is a full list of scripts in this repository, organized by function, with 
 
 | **Stage** | **What to Run** | **Who Calls Who** | **Example Command** |
 |-----------|-----------------|-------------------|----------------------|
-| **1. Beta-series extraction** | Run the appropriate SLURM script depending on subject/eye-tracking | SLURM script → `nibetaseries` inside Singularity | With eye-tracking:<br>`sbatch exp2_nibetaseries_eye.sh`<br>Excluding SD193:<br>`sbatch exp2_nibetaseries_eye_noSD193.sh`<br>SD193 only:<br>`sbatch exp2_nibetaseries_eye_SD193.sh`<br>No eye-tracking:<br>`sbatch exp2_nibetaseries_no_eye.sh` |
-| **2. ROI decoding (subject-level)** | SLURM wrapper | `Exp2_roi_category.sh` → `Exp2_roi_category_generalization_forSlurm.py`<br>`Exp2_roi_category_subsample.sh` → `Exp2_roi_category_subsample_forSlurm.py`<br>`Exp2_roi_location_subsample.sh` → `Exp2_roi_location_subsample_forSlurm.py` | Category:<br>`sbatch Exp2_roi_category.sh --condition=seen-seen --vg_or_replay=VG-Replay`<br>Location:<br>`sbatch Exp2_roi_location_subsample.sh --condition=seen` |
+| **1. Beta-series extraction** | Run the appropriate SLURM script depending on subject/eye-tracking | SLURM script → `nibetaseries` inside Singularity | With eye-tracking (excl. SD193):<br>`sbatch exp2_nibetaseries_eye_noSD193.sh`<br>No eye-tracking:<br>`sbatch exp2_nibetaseries_no_eye.sh` |
+| **2. ROI decoding (subject-level)** | SLURM wrapper | `Exp2_roi_category.sh` → `Exp2_roi_category_generalization_forSlurm.py`<br>`Exp2_roi_location.sh` → `Exp2_roi_location_generalization_forSlurm.py`<br>`Exp2_roi_category_subsample.sh` → `Exp2_roi_category_subsample_forSlurm.py`<br>`Exp2_roi_location_subsample.sh` → `Exp2_roi_location_subsample_forSlurm.py` | Category:<br>`sbatch Exp2_roi_category.sh --condition=seen-seen --vg_or_replay=VG-Replay`<br>Location:<br>`sbatch Exp2_roi_location.sh --condition=seen-seen --vg_or_replay=VG-Replay`<br>Location subsample:<br>`sbatch Exp2_roi_location_subsample.sh --condition=seen` |
 | **3. ROI group-level analysis** | Run Python script directly | Standalone Python (no SLURM) | `python Exp2_roi_generalization_group.py`<br>`python Exp2_roi_subsample_group.py`<br>`python Exp2_roi_subsampleDiff_group.py` |
 | **4. Searchlight decoding (subject-level)** | If a `*_callSlurm.py` exists → run it.<br>If not, run the `.sh` script directly. | Example:<br>`Exp2_searchlight_category_callSlurm.py` → `Exp2_searchlight_category.sh` → `Exp2_searchlight_category_forSlurm.py`<br>`Exp2_searchlight_seen-unseen.sh` → `Exp2_searchlight_seen-unseen_forSlurm.py` | With callSlurm:<br>`python Exp2_searchlight_category_callSlurm.py --condition seen --vg_or_replay VG`<br>No callSlurm:<br>`sbatch Exp2_searchlight_seen-unseen.sh --decoding_problem=category` |
 | **5. Searchlight group-level analysis** | Run the SLURM group script (unless a `*_callSlurm.py` exists) | Example:<br>`Exp2_searchlight_group.sh` → `Exp2_searchlight_group_forSlurm.py`<br>`Exp2_searchlight_probe_group.sh` → `Exp2_searchlight_probe_group_forSlurm.py` | General:<br>`sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen --vg_or_replay=Replay`<br>Subsampled:<br>`sbatch Exp2_searchlight_subsample_group.sh --decoding_problem=location --condition=unseen` |
@@ -242,25 +244,24 @@ sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen_go
 sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen_go --vg_or_replay=Replay
 sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen_nogo --vg_or_replay=Replay
 sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen_nogo --vg_or_replay=Replay
-sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen_nogo --vg_or_replay=Replay
 sbatch Exp2_searchlight_subsample_group.sh --decoding_problem=location --condition=seen
 sbatch Exp2_searchlight_subsample_group.sh --decoding_problem=location --condition=unseen
 sbatch Exp2_searchlight_subsample_group.sh --decoding_problem=category --condition=seen
 sbatch Exp2_searchlight_subsample_group.sh --decoding_problem=category --condition=unseen
 sbatch Exp2_searchlight_seen-unseen_group.sh --decoding_problem=location
 sbatch Exp2_searchlight_seen-unseen_group.sh --decoding_problem=category
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen-seen --vg_or_replay VG-Replay
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen-seen --vg_or_replay VG-Replay
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen_go-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen-seen_go --vg_or_replay VG-Replay
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen_go-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen-seen_go --vg_or_replay VG-Replay
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen_nogo-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=location --condition seen-seen_nogo --vg_or_replay VG-Replay
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen_nogo-seen --vg_or_replay Replay-VG
-python Exp2_searchlight_group.py --decoding_problem=category --condition seen-seen_nogo --vg_or_replay VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen-seen --vg_or_replay=VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen-seen --vg_or_replay=VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen_go-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen-seen_go --vg_or_replay=VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen_go-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen-seen_go --vg_or_replay=VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen_nogo-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=location --condition=seen-seen_nogo --vg_or_replay=VG-Replay
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen_nogo-seen --vg_or_replay=Replay-VG
+sbatch Exp2_searchlight_group.sh --decoding_problem=category --condition=seen-seen_nogo --vg_or_replay=VG-Replay
 sbatch Exp2_searchlight_seenUnseen_group.sh
 sbatch Exp2_searchlight_goNogo_group.sh
 sbatch Exp2_searchlight_probe_group.sh --condition=seen

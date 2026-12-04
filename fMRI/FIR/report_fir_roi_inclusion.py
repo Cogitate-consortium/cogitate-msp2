@@ -3,8 +3,7 @@
 Inclusion report for FIR/10_average_FIR_in_FFA_and_LOC.sh.
 
 Lists subjects included in ROI-averaged CSV outputs and traces missing derivatives
-for combined FIR pipeline (FFA + LOC)
-(BASELINE_min_seen_unseen cohort for all variants).
+for the combined FIR pipeline (FFA + LOC; BASELINE_min_seen_unseen).
 """
 
 from __future__ import annotations

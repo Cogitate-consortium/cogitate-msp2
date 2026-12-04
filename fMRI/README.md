@@ -10,13 +10,13 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 ### Operating systems
 
-- **Linux** (bash + SLURM job scripts). Analyses were developed and run on an HPC Linux cluster (CentOS-compatible module environment). macOS/Windows are not supported for the FEAT / SLURM pipelines.
+- **Linux** (bash + SLURM job scripts). Analyses were developed and run on an HPC Linux cluster (CentOS-compatible module environment). macOS/Windows are not supported for the FEAT pipelines. Hosts without a scheduler (e.g. Wish) use the `no_slurm/` copies under `gPPI_code/` and `EVC/` (`xargs -P`, not `sbatch`).
 
 ### Software dependencies
 
 | Component | Role | Version / notes |
 | --------- | ---- | --------------- |
-| **SLURM** | Job submission (`sbatch`, job arrays) | Cluster workload manager |
+| **SLURM** | Job submission (`sbatch`, job arrays) | Official pipelines; skip if using `no_slurm/` copies |
 | **Bash** | Pipeline wrapper scripts | Standard Linux bash |
 | **Python** | Most analysis scripts | **≥ 3.7** |
 | **FSL** | FEAT / `fslmeants` / `fslstats` / `fslmaths` | **6.x** (see tested versions) |
@@ -28,7 +28,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 **Python packages (core pipelines):** `numpy`, `pandas`
 
-**Python packages (gPPI group tables, §6 steps 12–14):** `nibabel`, `pingouin` (12 only)
+**Python packages (gPPI follow-up, §6):** `scipy` (`run_stats_evc_table.sh`); `nibabel`; `pingouin` (step 12 only)
 
 **Python packages (decoding, §8):** `scikit-learn`, `scipy`, `nilearn`, `mne`, `matplotlib` — see [decoding/readme.md](decoding/readme.md)
 
@@ -37,16 +37,16 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 Cluster modules used in the SLURM templates / job scripts:
 
 - **fMRIPrep** `20.2.3` (`module load fmriprep/20.2.3`)
-- **FSL** `6.0.2` (e.g. `FSL/6.0.2-foss-2019a-Python-3.7.2`, or generic `module load FSL`)
+- **FSL** `6.0.2` (e.g. `FSL/6.0.2-foss-2019a-Python-3.7.2`, or generic `module load FSL`); Wish: `fsl/6.0.7.23`
 - **FreeSurfer** `6.0.1` (`FreeSurfer/6.0.1-centos6_x86_64`)
 - **ANTs** `2.3.2` (`ANTs/2.3.2-foss-2019a-Python-3.7.2`)
-- **SciPy-bundle** `2024.05-gfbf-2024a` (numpy / scipy / pandas stack for job scripts)
+- **SciPy-bundle** `2024.05-gfbf-2024a` (numpy / scipy / pandas stack for job scripts); Wish: `cogitate_fmri` (numpy / pandas / nibabel / scipy)
 - **nibetaseries** `0.6.0` (`module load nibetaseries/0.6.0`)
 
 ### Hardware
 
 - **No specialized hardware** (e.g. GPU) is required.
-- A **multi-core Linux HPC with SLURM** is the intended environment for cohort-scale FEAT and decoding. Individual steps can run on a standard multi-core Linux workstation, but full-pipeline / multi-subject jobs need cluster CPU and memory (e.g. nibetaseries jobs request many cores and tens of GB RAM).
+- A **multi-core Linux HPC with SLURM** is the intended environment for cohort-scale FEAT and decoding. Hosts without a scheduler use the `no_slurm/` copies (`xargs -P`; default 12 concurrent FEATs — see `hpc_no_scheduler.md`). Individual steps can run on a standard multi-core Linux workstation, but full-pipeline / multi-subject jobs need cluster CPU and memory (e.g. nibetaseries jobs request many cores and tens of GB RAM).
 
 ---
 
@@ -65,7 +65,7 @@ This repository is analysis code only (no compiled package). Install the externa
 5. **ANTs** (EVC only) — [ANTsX/ANTs](https://github.com/ANTsX/ANTs).
 6. **Python packages** (core + optional BF / decoding):
    ```bash
-   pip install numpy pandas nibabel pingouin
+   pip install numpy pandas scipy nibabel pingouin
    # decoding (see decoding/readme.md for full list):
    # pip install scikit-learn scipy nilearn mne matplotlib
    ```
@@ -83,7 +83,7 @@ This repository is analysis code only (no compiled package). Install the externa
 | BIDS dataset               | `/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids` |
 | Raw behavioural log files  | `{RAW_DIR}` (see logfiles script)                       |
 | FFA/LOC seed masks (Exp 1) | `{BIDS_ROOT}/derivatives/gppi_seeds/sub-{code}/`        |
-| Theory ROI masks (gPPI BF) | `{BIDS_ROOT}/derivatives/masks/ICBM2009c_asym_nlin` (override with `$MASKS_PATH`) |
+| Theory ROI masks (gPPI 13/14 and conjunction) | `{BIDS_ROOT}/derivatives/masks/ICBM2009c_asym_nlin` (override with `$MASKS_PATH`) |
 
 
 
@@ -242,7 +242,7 @@ On a host without Slurm (Wish), use `EVC/no_slurm/` instead: same BIDS outputs, 
 
 **Purpose:** Run session-V2 VG **1st-level GLM** FEAT (MNI space, registration off). These runs feed the **activation** 2nd-level pipeline.
 
-**Extra dependencies:** Event files from §1; fMRIPrep preprocessed BOLD (§2).
+**Extra dependencies:** Event files from §1; fMRIPrep preprocessed BOLD (§2). Confound EVs default to **24 motion + CSF + WM** (`24motion_CSF_WM` in `01_create_confound_regressor_ev_file.py`; EVC §3 uses the same set).
 
 ```bash
 cd "${CODE_PATH}/glm"
@@ -284,21 +284,22 @@ bash 03_make_fsf_files.sh
 # 3. Input: 2nd-level FSFs → Output: fslFeat/activation/sub-{code}/*_analysis-2ndGLM_*.gfeat
 bash 04_run_2nd_level.sh
 
-# 4. Input: 2nd-level .gfeat (cope1=face, cope2=object)
+# 4. Input: 2nd-level .gfeat → Output: dummy reg/ at each .gfeat root (needed for 3rd-level inputtype 1)
+bash 05_create_identity_reg_for_3rd_lvl.sh
+
+# 5. Input: 2nd-level .gfeat (cope1=face, cope2=object)
 #    Output: activation/fsf_files/group/*.fsf, inclusion report
 bash 06_make_fsf_files_3rdlevel.sh
 
-# 5. Input: 3rd-level FSFs → Output: fslFeat/activation/group/seen_vs_unseen_{F,O}.gfeat
+# 6. Input: 3rd-level FSFs → Output: fslFeat/activation/group/seen_vs_unseen_{F,O}.gfeat
 bash 07_run_3rd_level.sh
 
-# 6. Input: group threshold maps → Output: activation/results/overlap_O_and_F
+# 7. Input: group threshold maps → Output: activation/results/overlap_O_and_F
 bash 08_overlap.sh
 
 # Optional: 3rd-level inclusion report → activation/3rd level report/
 bash make_3rd_level_inclusion_report.sh
 ```
-
-`05_create_identity_reg_for_3rd_lvl.sh` is only needed if reverting to legacy parent-`.gfeat` 3rd-level inputs.
 
 ---
 
@@ -306,7 +307,7 @@ bash make_3rd_level_inclusion_report.sh
 
 ### 6. gPPI (`gPPI_code/`)
 
-**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds.
+**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds. Implemented model: `gPPI_code/gPPI_analyses_description/gPPI_run.md`. Preregistration snapshot (not rewritten to match the code): `gPPI_planned.md`.
 
 Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
 
@@ -314,11 +315,11 @@ Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task
 
 #### 6a. dAT-seen (`gPPI_code/dAT-seen/`)
 
-FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed with `probedSeenFace`, `probedSeenObject`, the seed timecourse, `ppi_probedSeenFace`, `ppi_probedSeenObject`, and remaining trial types as nuisances (including `probedUnseenFace`; `probedCorrectrejectNone` is implicit baseline). Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_dAT-seen/`.
+FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed with `probedSeenFace`, `probedSeenObject`, the seed timecourse, `ppi_probedSeenFace`, `ppi_probedSeenObject`, and remaining trial types as nuisances (including `probedUnseenFace`; `probedCorrectrejectNone` is implicit baseline). Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_dAT-seen/`.
 
 A run is included only if both psych EVs have real events. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/dAT-seen/` and `gPPI_code/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
+Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/dAT-seen/` and `gPPI_code/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/dAT-seen"
@@ -336,7 +337,7 @@ bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh  # 2nd-level cope 4 (both seeds)
 bash 10_run_PPI_3rd_level.sh        # → fslFeat/gPPI_dAT-seen/group/*.gfeat
 bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_dAT-seen_evc_*
-bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
+bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/dAT-seen/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
 python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/dAT-seen/
@@ -350,11 +351,11 @@ Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pin
 
 #### 6b. AT-seen-go (`gPPI_code/AT-seen-go/`)
 
-FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
+FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
 
 A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Seed timecourses must be regenerated: 02 now drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`). Replay go and no-go write the same files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one pipeline while the other is still extracting.
+Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`). Replay go and no-go write the same files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one pipeline while the other is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-go"
@@ -371,8 +372,8 @@ bash 07_run_PPI_2nd_level_Replay.sh
 bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh
 bash 10_run_PPI_3rd_level.sh
-bash run_average_gppi_in_evc.sh     # → derivatives/gppi/gppi_AT-seen-go_evc_*
-bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
+bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_AT-seen-go_evc_*
+bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-go/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
 python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-go/
@@ -384,11 +385,11 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh
 
 #### 6c. AT-seen-no-go (`gPPI_code/AT-seen-no-go/`)
 
-Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). Positive-cluster inference is unchanged (not two-tailed). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
+Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
 
 A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run. The §6d conjunction intersects cluster maps from those (possibly different) subject/run subsets.
 
-Re-run **01–11** after pulling this model. FEAT will not overwrite completed directories — reset first. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); regenerate with 02 if those files are missing or still include dummy volumes. 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` while the other pipeline’s 02 is still extracting.
+Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); pass `--with-timecourses` so 02 re-extracts after dropping dummy volumes. 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` while the other pipeline’s 02 is still extracting.
 
 ```bash
 cd "${CODE_PATH}/gPPI_code/AT-seen-no-go"
@@ -405,8 +406,8 @@ bash 07_run_PPI_2nd_level_Replay.sh
 bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh
 bash 10_run_PPI_3rd_level.sh
-bash run_average_gppi_in_evc.sh     # → derivatives/gppi/gppi_AT-seen-no-go_evc_*
-bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
+bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_AT-seen-no-go_evc_*
+bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
 python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-no-go/ (desc-cope4.gfeat)
 python3 13_gppi_group_level_tables_BF.py
 python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-no-go/
@@ -461,7 +462,7 @@ bash 05_make_fsf_files_2nd_lvl.sh
 # 6. Input: 2nd-level FSFs → Output: fslFeat/FIR/sub-{code}/*_analysis-2ndGLM_FIR.gfeat
 bash 06_run_FIR_2nd_level_VG.sh
 
-# 7. Input: 2nd-level .gfeat → Output: dummy reg/ at 2nd-level roots
+# 7. Input: 2nd-level .gfeat → Output: dummy reg/ at 2nd-level roots (3rd-level inputtype 1)
 bash 07_create_identity_reg_for_3rd_lvl.sh
 
 # 8. Input: 2nd-level copes 1–42 → Output: FIR/fsf_files/group/*.fsf
@@ -502,6 +503,7 @@ sbatch exp2_nibetaseries_no_eye.sh        # subjects without eye-tracking
 
 # 2. ROI decoding (subject-level; examples)
 sbatch Exp2_roi_category.sh --condition=seen-seen --vg_or_replay=VG-Replay
+sbatch Exp2_roi_location.sh --condition=seen-seen --vg_or_replay=VG-Replay
 sbatch Exp2_roi_location_subsample.sh --condition=seen
 
 # 3. ROI group-level stats
@@ -598,6 +600,9 @@ With demo mode still active in your shell, follow the same commands as in Analys
 
 ```
 fMRI/
+├── README.md                # This file
+├── hpc_commands.md          # SLURM cheat sheet
+├── hpc_no_scheduler.md      # Wish / fat-node FEAT concurrency
 ├── demo_setup.sh            # Sample-data demo: DEMO=1, paths, ses-V2 aliases
 ├── demo_paths.sh            # Shared BIDS_ROOT / CODE_PATH defaults (shell)
 ├── demo_paths.py            # Same for Python scripts
@@ -605,15 +610,17 @@ fMRI/
 ├── ses-v2-analysis-subs-fmri.csv
 ├── ses-v2-analysis-subs-fmri_demo.csv
 ├── logfiles_and_checks/     # Behavioural log extraction and QC
-├── EVC/                     # EVC localizer → V1/V2 ROIs
+├── EVC/                     # EVC localizer → V1/V2 ROIs (no_slurm/ for Wish)
 ├── glm/                     # Shared VG 1st-level GLM + FEAT QC
 ├── activation/              # Seen vs unseen face/object GLM
 ├── gPPI_code/               # FFA/LOC psychophysiological interaction
 │   ├── dAT-seen/            # dAT-seen (task-VG) gPPI pipeline
 │   ├── AT-seen-go/          # AT-seen-go (task-Replay Hits) gPPI pipeline
 │   ├── AT-seen-no-go/       # AT-seen-no-go (task-Replay Correctreject) gPPI
+│   ├── no_slurm/            # Wish copies (same BIDS outputs; local xargs)
+│   ├── stats_evc_table.py   # one-sample tests of EVC ROI mean z-stats
 │   ├── gPPI_conjunction_analysis/  # descriptive 3-condition conjunction
-│   └── gPPI_analyses_description/  # planned vs run notes (local)
+│   └── gPPI_analyses_description/  # prereg (planned) vs implemented run notes
 ├── FIR/                     # FIR timecourse models
 ├── decoding/                # nibetaseries decoding (see decoding/readme.md)
 ├── MNI_standard_space/      # Reference templates

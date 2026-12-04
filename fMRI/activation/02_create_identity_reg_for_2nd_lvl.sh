@@ -4,7 +4,7 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # After 1st-level GLM FEAT with registration off (fMRIPrep MNI BOLD), create dummy reg/
-# in each run-level .feat so 2nd-level FEAT can merge inputs. Run before 03_make_fsf_files.sh.
+# in each run-level .feat so 2nd-level FEAT can merge inputs. Run before 04_run_2nd_level.sh.
 #
 # Usage: bash 02_create_identity_reg_for_2nd_lvl.sh
 #

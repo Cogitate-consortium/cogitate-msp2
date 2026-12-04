@@ -8,7 +8,7 @@ Science, EVs, FSF templates, and BIDS **outputs** match the Slurm pipeline (FSL 
 
 `fsf_files/` and `job_files/` stay in **this** folder.
 
-After pulling this model, reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses must be regenerated: 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official and no_slurm dAT-seen share `derivatives/gppi_timecourse/` task-VG files; 02 flock-serializes overlapping jobs. A run is included only if both probedSeenFace and probedSeenObject have real events; 07 ignores a leftover `.feat` unless 03 still has a current FSF. Re-run 01 then 02–11:
+Reset previous outputs before 04/07/10 (FEAT will not overwrite completed directories). Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official and no_slurm dAT-seen share `derivatives/gppi_timecourse/` task-VG files; 02 flock-serializes overlapping jobs. A run is included only if both probedSeenFace and probedSeenObject have real events; 07 ignores a leftover `.feat` unless 03 still has a current FSF. After reset, run 01 then 02–14:
 
 ```bash
 bash 00_reset_for_rerun.sh            # dry-run
@@ -22,7 +22,7 @@ FSL (`feat`, `fslmeants`, `fslroi`, `fslnvols`, `fslhd`, `fslstats`) must alread
 ```bash
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids   # adjust
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"          # this clone
-# export GPPI_NJOBS=12                                # 02/04/07/10 default 12 if unset
+# export GPPI_NJOBS=8                                 # 02/04/07/10 default 12; Wish snapshot suggested 6–8 (hpc_no_scheduler.md)
 ```
 
 Delete a job’s `.run` marker under `job_files/` to retry that step.
@@ -43,8 +43,8 @@ bash 07_run_PPI_2nd_level_VG.sh
 bash 08_create_identity_reg_for_3rd_lvl.sh
 bash 09_make_fsf_files_3rdlevel.sh
 bash 10_run_PPI_3rd_level.sh
-bash run_average_gppi_in_evc.sh
-bash run_stats_evc_table.sh         # t / Wilcoxon on EVC zstat CSV vs 0
+bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_dAT-seen_evc_*
+bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
 python3 12_gppi_group_analysis_BF.py
 python3 13_gppi_group_level_tables_BF.py
 python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts; needs 10, not 12

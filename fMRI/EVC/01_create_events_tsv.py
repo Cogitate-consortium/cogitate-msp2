@@ -11,7 +11,7 @@ Inputs:
 
 Outputs:
     - one log file checks table with warning flags per subject (always written)
-    - one MRI specific, bids compliant *_event.tsv file per run
+    - one MRI specific, BIDS-compliant *_events.tsv file per run
 
 Environment overrides (optional):
     BIDS_ROOT, CODE_PATH, RAW_DIR, SUBJECT_CSV, SUBJECT_CSV_COLUMNS, SUBJECT_CSV_COLUMN

@@ -3,8 +3,8 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-# Submit Slurm 3rd-level activation FEAT jobs. Run after 06_make_fsf_files_3rdlevel.sh
-# (inputtype 1; feat_files -> subject copeN.feat).
+# Submit Slurm 3rd-level activation FEAT jobs. Run after 05_create_identity_reg_for_3rd_lvl.sh
+# and 06_make_fsf_files_3rdlevel.sh (inputtype 1; feat_files -> subject copeN.feat).
 # Submits every analysis that has a valid FSF; warns and skips contrasts with no FSF
 # (e.g. zero subjects in 06). Writes submission_inclusion_report.txt (subjects per
 # contrast, from 06 included_subjects_report.txt / FSF). Writes a trace-back inclusion
@@ -177,7 +177,7 @@ done
 echo ">> 3rd-level summary: submitted=${n_submitted} skipped=${n_skipped} missing_fsf=${n_missing_fsf} sbatch_failed=${n_sbatch_failed}"
 echo ">> submission inclusion report: ${SUBMISSION_REPORT}"
 if [ -f "$INCLUSION_REPORT" ]; then
-    echo ">> 05 inclusion report (source): ${INCLUSION_REPORT}"
+    echo ">> 06 inclusion report (source): ${INCLUSION_REPORT}"
 fi
 
 if [ -f "$MAKE_INCLUSION_REPORT" ]; then

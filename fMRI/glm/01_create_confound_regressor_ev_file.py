@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """
 Creates confound regressor file, as required by first level GLMs (e.g. using 
-FSL FEAT). Extracts confounds of interest (defined in confounds_of_interest) 
+FSL FEAT). Extracts confounds of interest (chosen with confound_regressor_set) 
 from fmriprep confound tsv file. The function get_confound_regressor_list
 contains several common variations of confound regressor sets. Select one by
 adjusting the variable confound_regressor_set to one of the implemented options
 or add a new variation to get_confound_regressor_list. After extracting 
-confound regressor time series, script discards x dummy volumes  (defined in 
-n_dummy_volumes) from beginning of confound regressor file. Finally, creates 
+confound regressor time series, script discards n_dummy_volumes (currently 3)
+from the beginning of the confound regressor file. Finally, creates 
 one confound regressor file per run for each subject and session in output dir
 defined in event_file_output_path + event_file_output_pattern
 
@@ -36,7 +36,7 @@ from demo_paths import BIDS_ROOT, SUBJECT_CSV, SESSION  # noqa: E402
 
 ### Confound regressors of interest ###
 # define which confound regressor set should be extracted. See 
-# get_confound_regressor_list infro for details.
+# get_confound_regressor_list for details.
 # options: 6motion, 24motion, 6motion_FD_CSF_WM, 24motion_CSF_WM, 6motion_FD_5aCompCor
 confound_regressor_set = '24motion_CSF_WM'
 

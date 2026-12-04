@@ -23,7 +23,7 @@ FSLFEAT_ROOT="${BIDS_ROOT}/derivatives/fslFeat"
 REGRESSOR_EVENT_ROOT="${REGRESSOR_EVENT_ROOT:-${BIDS_ROOT}/derivatives/regressoreventfiles}"
 EVC_ROIS_ROOT="${EVC_ROIS_ROOT:-${BIDS_ROOT}/derivatives/evc_rois}"
 
-# Require derivatives/regressoreventfiles (not exclude/new).
+# EVs and confounds live under derivatives/regressoreventfiles.
 evc_validate_regressor_root() {
     case "${REGRESSOR_EVENT_ROOT}" in
         */exclude/new/*)
@@ -46,7 +46,7 @@ evc_assert_no_legacy_regressor_paths() {
     [[ -f "$file" ]] || return 0
     while IFS= read -r line; do
         if [[ "$line" == *"/exclude/new/"* ]]; then
-            echo "ERROR: ${file} uses legacy exclude/new path" >&2
+            echo "ERROR: ${file} uses exclude/new path" >&2
             echo "  use: ${REGRESSOR_EVENT_ROOT}/" >&2
             echo "  line: ${line}" >&2
             return 1

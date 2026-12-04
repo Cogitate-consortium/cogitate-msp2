@@ -21,7 +21,7 @@ Inputs:
 Outputs:
     - one log file checks table with warning flags per run (see: logChecks function)
     - one MRI specific log file (tsv) per run with all information relevant for analysis (bids compliant) (see: createMriLog function)
-    - 3 column event txt files for use in fMRI analysis per regressor (timestamp, ev duation, parametric modulator) (see: createEvFile_* functions)
+    - 3 column event txt files for use in fMRI analysis per regressor (timestamp, EV duration, parametric modulator) (see: createEvFile_* functions)
 
 Environment overrides (optional):
     BIDS_ROOT, CODE_PATH, RAW_DIR, SUBJECT_CSV, SUB_CODE
@@ -55,11 +55,11 @@ LOGFILES_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 ##### Options #####
-# The following options need to be adjusted depending on the MRI scanner/recording side.
+# The following options need to be adjusted depending on the MRI scanner/recording site.
 # 1. MRI and response device settings
 # 2. BIDS_ROOT / CODE_PATH / RAW_DIR (or set via environment on cluster)
 # 3. subject list CSV (SUBJECT_CSV)
-# (4.) session prefixes (new session ID conventions were added on slab, different from pilot data conventions: prescreen=A,practice=B,mri-full-game=F)
+# (4.) session prefixes: prescreen=A, practice=B, mri-full-game=F
 
 # Option to only perform log file checks, without creating MRI specific logs or event files
 onlyRunChecks = 0        # set to true (1) to only check log files (no event files are created). Set to false (0) for preparation of real data analysis

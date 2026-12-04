@@ -1,6 +1,6 @@
 # Keep no-Slurm jobs running after you close SSH
 
-`02_make_timecourse_files.sh`, `04_run_PPI_1st_level.sh`, `07_run_PPI_2nd_level_Replay.sh` (AT) or `07_run_PPI_2nd_level_VG.sh` (dAT-seen), and `10_run_PPI_3rd_level.sh` run **in the foreground** of the shell that launched them (`xargs -P`, not Slurm). If that shell is your SSH session, closing CMD (or dropping Wi‑Fi) sends SIGHUP and **kills the jobs**. The same tmux/`nohup` pattern applies to `no_slurm/AT-seen-no-go`, `no_slurm/dAT-seen`, and `EVC/no_slurm` (`04_run_EVC_1st_level.sh`, `05_make_anat_masks.sh`, `06_make_evc_roi.sh`).
+`02_make_timecourse_files.sh`, `04_run_PPI_1st_level.sh`, `07_run_PPI_2nd_level_Replay.sh` (AT) or `07_run_PPI_2nd_level_VG.sh` (dAT-seen), and `10_run_PPI_3rd_level.sh` run **in the foreground** of the shell that launched them (`xargs -P`, not Slurm). If that shell is your SSH session, closing CMD (or dropping Wi‑Fi) sends SIGHUP and **kills the jobs**. The same tmux/`nohup` pattern applies to `no_slurm/AT-seen-no-go`, `no_slurm/dAT-seen`, and `EVC/no_slurm` (`04_run_EVC_1st_level.sh`, `05_make_anat_masks.sh`, `06_make_evc_roi.sh`). Short local steps (gPPI 11–14, EVC 07–08) do not need tmux unless you want a log.
 
 Use **tmux on the HPC** (Wish), not on Windows. CMD is only the SSH client. Once the script is running *inside* tmux, you can close CMD; the jobs stay on the HPC.
 
@@ -33,7 +33,7 @@ Do this **inside tmux**. A new session does not keep modules/conda from an old S
 cd ~/cogitate-msp2/fMRI/gPPI_code/no_slurm/AT-seen-go
 
 module load fsl/6.0.7.23
-# module load cogitate_fmri   # python steps (EVC 01/02/06/07; gPPI 01/12)
+# module load cogitate_fmri   # python steps (EVC 01/02/06/07/08; gPPI 01, 11–14)
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
 export CODE_PATH="$HOME/cogitate-msp2/fMRI"
 # export GPPI_NJOBS=12

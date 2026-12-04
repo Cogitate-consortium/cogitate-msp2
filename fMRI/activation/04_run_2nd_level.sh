@@ -4,8 +4,7 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # Slurm 2nd-level activation FEAT. Run after 03_make_fsf_files.sh and
-# 02_create_identity_reg_for_2nd_lvl.sh; then 06_make_fsf_files_3rdlevel.sh (cope inputs)
-# (before 06_make_fsf_files_3rdlevel.sh).
+# 02_create_identity_reg_for_2nd_lvl.sh; before 05_create_identity_reg_for_3rd_lvl.sh.
 #
 # Builds a per-subject FSF including only successfully completed 1st-level
 # runs (report.html OK + identity reg). Writes one combined run-inclusion

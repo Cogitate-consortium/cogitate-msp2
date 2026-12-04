@@ -3,7 +3,7 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-# Generate per-subject 2nd-level activation FSFs. Run after 02_create_identity_reg_for_2nd_lvl.sh.
+# Generate per-subject 2nd-level activation FSFs. Run before 04_run_2nd_level.sh.
 #
 # Usage: bash 03_make_fsf_files.sh
 
