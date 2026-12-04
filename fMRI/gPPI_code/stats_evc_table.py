@@ -3,7 +3,8 @@
 One-sample tests of 2nd-level gPPI EVC ROI mean z-stats vs 0.
 
 Reads derivatives/gppi/gppi_{analysis}_evc_roi_means_zstat_{filter}.csv
-(from 11 / run_average_gppi_in_evc.sh). Prints and writes a text report.
+(from 11 / run_average_gppi_in_evc.sh). Tests FFA, LOC, and the per-subject
+mean of the two seeds. Prints and writes a text report.
 """
 
 from __future__ import annotations
@@ -183,14 +184,10 @@ def main() -> int:
 
     codes, ffa, loc = _load_zstat(csv_path)
     n = len(codes)
+    both = 0.5 * (ffa + loc)
     ffa_s = _onesample(ffa)
     loc_s = _onesample(loc)
-
-    diff = ffa - loc
-    t_rel, p_rel = _stat_p(sp.ttest_rel(ffa, loc))
-    dz = float(diff.mean() / diff.std(ddof=1)) if diff.std(ddof=1) else float("nan")
-    r_p, p_pear = _stat_p(sp.pearsonr(ffa, loc))
-    r_s, p_spear = _stat_p(sp.spearmanr(ffa, loc))
+    both_s = _onesample(both)
 
     stamp = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     lines = [
@@ -200,24 +197,12 @@ def main() -> int:
         f"# filter={filter_col}",
         f"# csv={csv_path}",
         f"# n={n}",
-        f"# tests=one-sample t and Wilcoxon vs 0; paired FFA vs LOC",
+        f"# tests=one-sample t and Wilcoxon vs 0 on FFA, LOC, and (FFA+LOC)/2",
         "",
     ]
     lines.extend(_block("FFA_zstat", ffa_s))
     lines.extend(_block("LOC_zstat", loc_s))
-    lines.extend(
-        [
-            "## FFA vs LOC (paired)",
-            f"mean_diff={_fmt(float(diff.mean()))}  sd_diff={_fmt(float(diff.std(ddof=1)))}",
-            (
-                f"t({n - 1})={_fmt(t_rel, 4)}  "
-                f"p={_fmt(p_rel)}  Cohen_dz={_fmt(dz, 4)}"
-            ),
-            f"Pearson r={_fmt(r_p, 4)}  p={_fmt(p_pear)}",
-            f"Spearman rho={_fmt(r_s, 4)}  p={_fmt(p_spear)}",
-            "",
-        ]
-    )
+    lines.extend(_block("(FFA_zstat + LOC_zstat) / 2", both_s))
 
     report = "\n".join(lines)
     out_dir.mkdir(parents=True, exist_ok=True)

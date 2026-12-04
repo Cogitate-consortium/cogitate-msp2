@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-sample tests of EVC ROI mean 2nd-level gPPI z-stats vs 0 (FFA and LOC).
+# One-sample tests of EVC ROI mean 2nd-level gPPI z-stats vs 0
+# (FFA, LOC, and per-subject (FFA+LOC)/2).
 # Reads derivatives/gppi/gppi_dAT-seen_evc_roi_means_zstat_${FILTER_COL}.csv
 # (run 11 / run_average_gppi_in_evc.sh first).
 #
