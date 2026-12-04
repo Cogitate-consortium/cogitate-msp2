@@ -229,7 +229,7 @@ set fmri(regstandard_yn) 1
 # Use alternate reference images?
 set fmri(alternateReference_yn) 0
 
-# Standard image (match working GUI / cluster FSL 6.0.7 used by PPI_3rd_lvl Slurm jobs)
+# Standard image (FSL MNI152 2 mm; 09 rewrites this to $FSLDIR)
 set fmri(regstandard) "/cluster/apps/FSL/fsl-6.0.7.18/data/standard/MNI152_T1_2mm_brain"
 
 # Search space for registration to standard space

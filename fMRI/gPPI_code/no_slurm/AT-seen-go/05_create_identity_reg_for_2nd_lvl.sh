@@ -3,7 +3,7 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-# After 1st-level PPI FEAT with registration off (fMRIPrep MNI BOLD), create a
+# After 1st-level gPPI FEAT with registration off (fMRIPrep MNI BOLD), create a
 # dummy reg/ in each run-level .feat so 2nd-level FEAT can merge inputs without
 # re-registering. No FLIRT/FNIRT is run; func space is treated as standard space.
 #

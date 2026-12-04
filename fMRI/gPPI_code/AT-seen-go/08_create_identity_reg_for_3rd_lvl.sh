@@ -12,7 +12,7 @@
 # Usage: bash 08_create_identity_reg_for_3rd_lvl.sh
 #
 # Cluster rerun (gPPI 3rd level): 08 -> 09_make -> delete group .gfeat (or
-# delete_fslfeat_derivatives.py --analysis gPPI --level 3rd --execute) ->
+# delete_fslfeat_derivatives.py --analysis gPPI_AT-seen-go --level 3rd --execute) ->
 # clear job_files/run_PPI_3rd_level/*/*.run -> 10_run_PPI_3rd_level.sh
 #
 # Requires FSL in PATH. Shared helpers: glm/identity_reg_for_2nd_lvl.sh

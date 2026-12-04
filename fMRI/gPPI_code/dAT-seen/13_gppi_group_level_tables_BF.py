@@ -36,8 +36,7 @@ FFA_BF_path = BF_ROOT / "FFA"
 LOC_BF_path = BF_ROOT / "LOC"
 
 # Group-level theory ROI masks (bilateral *bh_{roi}_space-*.nii.gz).
-# This pack is not referenced elsewhere in this repo — if your masks live under a
-# different derivatives folder or atlas name, adjust MASKS_PATH (or set $MASKS_PATH).
+# Same pack as 14 and gPPI_conjunction_analysis; override with $MASKS_PATH.
 MASKS_PATH = Path(
     os.environ.get(
         "MASKS_PATH",

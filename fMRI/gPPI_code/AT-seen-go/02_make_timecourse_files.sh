@@ -3,7 +3,6 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-#"""
 
 # Submits per-run fslmeants jobs via Slurm (see slurm_templates/make_timecourse_files.sh).
 # Seeds are extracted after dropping ndelete=3 dummy volumes (same as FEAT).

@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Reset dAT-seen gPPI so 01 then 03–11 can be re-run from a clean slate.
+# Reset dAT-seen gPPI so 01 then 03–14 can be re-run from a clean slate.
 #
 # Removes previous FEAT trees, generated FSFs, job markers (except 02 by default),
 # 3rd-level reports, EVC ROI tables, copied 2nd-level maps, and BF maps.
-# Also removes the pre-namespace leftovers fslFeat/gPPI/, derivatives/bf/{FFA,LOC},
-# leftover FFA_/LOC_ ROI CSVs in derivatives/bf/, derivatives/gppi/2nd_lvl/,
-# and unused *_prefer_{Face,Object}.txt EV files.
-# Does **not** delete seed masks, VG seed timecourses, or probedSeen EV files
-# unless you pass --with-timecourses (VG timecourse txt + this pipeline's
-# 02 job markers, plus official dAT-seen 02 markers — those pipelines share
-# derivatives/gppi_timecourse task-VG files).
-# Use --with-timecourses after the dummy-volume trim in 02: old untrimmed
-# timecourses are 3 rows too long and must be regenerated.
+# Also deletes fslFeat/gPPI/, derivatives/bf/{FFA,LOC}, FFA_/LOC_ CSVs in
+# derivatives/bf/, derivatives/gppi/2nd_lvl/, and *_prefer_{Face,Object}.txt EVs
+# if those paths exist.
+# Does **not** delete seed masks or probedSeen EV files.
+# Pass --with-timecourses to also delete VG seed timecourse txt files and 02
+# job markers (this pipeline and official dAT-seen share
+# derivatives/gppi_timecourse task-VG files) so 02 can re-extract them
+# after dropping ndelete=3 dummy volumes.
 #
 # Default is dry-run. Pass --execute to delete.
 #
@@ -55,7 +54,7 @@ WITH_TIMECOURSES=0
 
 usage() {
     cat <<EOF
-Reset dAT-seen gPPI outputs for a full re-run (01, then 03–11).
+Reset dAT-seen gPPI outputs for a full re-run (01, then 03–14).
 
 Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
 
@@ -67,7 +66,7 @@ Usage: bash 00_reset_for_rerun.sh [--execute] [--with-timecourses]
   -h, --help          this message
 
 Kept by default: gppi_seeds/, VG timecourses (02), probedSeenFace/probedSeenObject EV files.
-Removed leftovers: old prefer_Face/prefer_Object EVs and FFA_/LOC_ CSVs in derivatives/bf/.
+Also deletes prefer_Face/prefer_Object EVs and FFA_/LOC_ CSVs in derivatives/bf/ if present.
 FEAT will not overwrite existing .feat/.gfeat dirs; this script removes them.
 EOF
 }

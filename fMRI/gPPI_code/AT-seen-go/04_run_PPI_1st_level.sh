@@ -4,10 +4,7 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-#"""
-
-
-#module load FSL
+# Submit Slurm 1st-level gPPI FEAT jobs (slurm_templates/PPI_1st_lvl.sh).
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../.." && pwd)"

@@ -4,7 +4,6 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # Build 1st-level gPPI FSFs (probedSeenFace/probedSeenObject + seed + two FSL PPI EVs).
-#"""
 
 # Use the same subject list and filtering as in 02_make_timecourse_files.sh
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

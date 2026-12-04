@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Write dAT-seen 1st-level FSL gPPI FSF templates (FFA and LOC seeds).
 
-One model per seed (same structure as AT-seen-go, VG trial names):
+One model per seed (VG trial names):
   probedSeenFace, probedSeenObject, seed_ts, ppi_probedSeenFace (EV1 x EV3),
   ppi_probedSeenObject (EV2 x EV3), plus 12 nuisance EVs (unseen face/object,
   FA none, unprobed face/object/none, L/R). probedCorrectrejectNone is left
-  unmodelled (implicit baseline), matching AT.
+  unmodelled (implicit baseline).
 
 Contrasts: seed, ppi_probedSeenFace, ppi_probedSeenObject, ppi_pref_gt_nonpref (cope 4).
 FFA: +ppi_probedSeenFace -ppi_probedSeenObject; LOC: +ppi_probedSeenObject -ppi_probedSeenFace.
 
-Templates keep the beegfs BIDS prefix; 03_make_fsf_files.sh rewrites $BIDS_ROOT.
+Templates use a placeholder BIDS root; 03_make_fsf_files.sh substitutes $BIDS_ROOT.
 
 Wish feat_model requires every fmri(interactionsN.M) key (explicit zeros
 for unused partners); omitting them yields "Can't find key fmri(interactions4.2)".

@@ -4,7 +4,6 @@
 #
 # Modified by Yamil Vidal (05/2026)
 # dAT-seen (task-VG): concatenate L/R probed-seen face and object EVs for FSL gPPI.
-#"""
 
 # Subjects from ses-v2-analysis-subs-fmri.csv with SYNCHRONY_min_seen == TRUE only
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

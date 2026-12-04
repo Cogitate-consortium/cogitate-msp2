@@ -6,8 +6,9 @@
 # Build 3rd-level gPPI FSFs (inputtype 1: per-subject copeN.feat dirs) from completed
 # 2nd-level .gfeat dirs (SYNCHRONY_min_seen). Both PPI_FFA and PPI_LOC use
 # cope4.feat (ppi_pref_gt_nonpref). Group model has two one-sided contrasts
-# (group mean +1 and group mean negative −1) at the same z=3.1 / cluster p=0.05;
-# positive clusters are unchanged. Only subjects with successful 2nd-level FEAT,
+# (group mean +1 and group mean negative −1) at the same z=3.1 / cluster p=0.05.
+# thresh_zstat1 = positive group mean; thresh_zstat2 = negative. Only subjects
+# with successful 2nd-level FEAT,
 # the target copeN.feat, and a non-flat inner stats/cope1 are included.
 #
 # Run after 07_run_PPI_2nd_level_Replay.sh and 08_create_identity_reg_for_3rd_lvl.sh;

@@ -53,8 +53,6 @@ def resolve_gfeat(group_dir: Path, pattern: str, label: str) -> Path | None:
     matches = sorted(p for p in group_dir.glob(pattern) if p.is_dir())
     if not matches:
         print(f"[{label}] SKIP — no directory matching {group_dir / pattern}")
-        # If your group FEAT used a nonstandard suffix (e.g. legacy _GUI / _GUI+),
-        # set FFA_GFEAT_GLOB / LOC_GFEAT_GLOB above or point to an absolute path.
         return None
     if len(matches) > 1:
         raise FileExistsError(

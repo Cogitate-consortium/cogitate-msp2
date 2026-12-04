@@ -64,7 +64,7 @@ def _describe(x: np.ndarray) -> dict[str, float | int]:
 
 
 def _stat_p(result) -> tuple[float, float]:
-    """SciPy Result objects and old (stat, p) tuples."""
+    """Accept SciPy Result objects and (stat, p) tuples."""
     if hasattr(result, "statistic"):
         return float(result.statistic), float(result.pvalue)
     return float(result[0]), float(result[1])

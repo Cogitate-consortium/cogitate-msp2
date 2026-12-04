@@ -3,7 +3,7 @@
 #@author: matthias.ekman
 #
 # Modified by Yamil Vidal (05/2026)
-#"""
+# Build 2nd-level gPPI FSFs (across-run fixed effects; VG).
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"

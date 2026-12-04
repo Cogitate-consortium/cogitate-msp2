@@ -8,7 +8,7 @@ One model per seed:
 Contrasts: seed, ppi_HitFace, ppi_HitObject, ppi_pref_gt_nonpref (cope 4).
 FFA: +ppi_HitFace -ppi_HitObject; LOC: +ppi_HitObject -ppi_HitFace.
 
-Templates keep the beegfs BIDS prefix; 03_make_fsf_files.sh rewrites $BIDS_ROOT.
+Templates use a placeholder BIDS root; 03_make_fsf_files.sh substitutes $BIDS_ROOT.
 
 Wish feat_model requires every fmri(interactionsN.M) key (explicit zeros
 for unused partners); omitting them yields "Can't find key fmri(interactions4.2)".

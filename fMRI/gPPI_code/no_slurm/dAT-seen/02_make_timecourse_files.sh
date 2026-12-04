@@ -14,7 +14,6 @@
 # Override with e.g. GPPI_NJOBS=8 bash 02_...
 # Prints an ETA from TIMECOURSE_OK start/finish times and GPPI_NJOBS; refreshes
 # every 60s while jobs run.
-#"""
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"
