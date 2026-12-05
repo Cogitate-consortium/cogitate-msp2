@@ -5,8 +5,8 @@
 # Expected jobs: one T1w FEAT per SYNCHRONY_min_seen subject (EVCLoc run-1).
 #
 # Usage:
-#   bash check_1st_level_status.sh            # counts + ETA (lists errors/running only)
-#   bash check_1st_level_status.sh --queue    # also list QUEUED and NOT_QUEUED jobs
+#   bash check_1st_level_status.sh            # counts + ETA (lists errors/running/not-queued)
+#   bash check_1st_level_status.sh --queue    # also list QUEUED jobs
 #
 # If some jobs are FEAT_OK with start/finish timestamps, prints an ETA for
 # QUEUED + RUNNING using median duration and EVC_NJOBS (default 12, or
@@ -21,8 +21,8 @@ usage() {
     cat <<EOF
 Usage: bash $(basename "$0") [--queue]
 
-  (default)   counts, errors/running lists, ETA
-  --queue     also print QUEUED and NOT_QUEUED job lists
+  (default)   counts, errors/running/not-queued lists, ETA
+  --queue     also print QUEUED job list
   -h, --help  this message
 EOF
 }
@@ -173,8 +173,8 @@ if [ "$n_ok_missing_feat" -gt 0 ]; then
 fi
 echo "======================================"
 echo ">> table: $OUT_TSV"
-if [ "$SHOW_QUEUE" -eq 0 ] && { [ "$n_queue" -gt 0 ] || [ "$n_none" -gt 0 ]; }; then
-    echo ">> pass --queue to list QUEUED / NOT_QUEUED jobs"
+if [ "$SHOW_QUEUE" -eq 0 ] && [ "$n_queue" -gt 0 ]; then
+    echo ">> pass --queue to list QUEUED jobs"
 fi
 
 print_bucket() {
@@ -192,9 +192,9 @@ print_bucket() {
 
 print_bucket "errors" "ERROR"
 print_bucket "running" "RUNNING"
+print_bucket "not queued" "NOT_QUEUED"
 if [ "$SHOW_QUEUE" -eq 1 ]; then
     print_bucket "queued" "QUEUED"
-    print_bucket "not queued" "NOT_QUEUED"
 fi
 
 OUT_TSV="$OUT_TSV" EVC_NJOBS="$EVC_NJOBS" python3 <<'PY'
