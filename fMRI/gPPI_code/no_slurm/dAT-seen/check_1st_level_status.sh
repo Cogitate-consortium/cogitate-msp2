@@ -5,7 +5,8 @@
 # Expected jobs: SYNCHRONY_min_seen subjects × 8 VG runs × PPI_LOC,PPI_FFA.
 #
 # Usage:
-#   bash check_1st_level_status.sh
+#   bash check_1st_level_status.sh            # counts + ETA (lists errors/running only)
+#   bash check_1st_level_status.sh --queue    # also list QUEUED and NOT_QUEUED jobs
 #
 # If some jobs are FEAT_OK with start/finish timestamps, prints an ETA for
 # QUEUED + RUNNING using median duration and GPPI_NJOBS (default 12).
@@ -13,6 +14,29 @@
 # Writes job_files/run_PPI_1st_level/_1st_level_status.tsv
 
 set -euo pipefail
+
+SHOW_QUEUE=0
+usage() {
+    cat <<EOF
+Usage: bash $(basename "$0") [--queue]
+
+  (default)   counts, errors/running lists, ETA
+  --queue     also print QUEUED and NOT_QUEUED job lists
+  -h, --help  this message
+EOF
+}
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --queue) SHOW_QUEUE=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
 
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _CODE_ROOT="$(cd "${_SCRIPT_DIR}/../../.." && pwd)"
@@ -179,6 +203,9 @@ if [ "$n_ok_missing_feat" -gt 0 ]; then
 fi
 echo "======================================"
 echo ">> table: $OUT_TSV"
+if [ "$SHOW_QUEUE" -eq 0 ] && { [ "$n_queue" -gt 0 ] || [ "$n_none" -gt 0 ]; }; then
+    echo ">> pass --queue to list QUEUED / NOT_QUEUED jobs"
+fi
 
 print_bucket() {
     local label="$1"
@@ -195,12 +222,9 @@ print_bucket() {
 
 print_bucket "errors" "ERROR"
 print_bucket "running" "RUNNING"
-print_bucket "queued" "QUEUED"
-if [ "$n_none" -gt 0 ] && [ "$n_none" -le 40 ]; then
+if [ "$SHOW_QUEUE" -eq 1 ]; then
+    print_bucket "queued" "QUEUED"
     print_bucket "not queued" "NOT_QUEUED"
-elif [ "$n_none" -gt 40 ]; then
-    echo
-    echo "---- not queued (${n_none}) — omitted (see TSV) ----"
 fi
 
 OUT_TSV="$OUT_TSV" GPPI_NJOBS="$GPPI_NJOBS" python3 <<'PY'

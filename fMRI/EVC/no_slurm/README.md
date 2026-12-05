@@ -46,7 +46,7 @@ bash 01_create_events_tsv.sh
 bash 02_create_regressor_txt_files.sh
 bash 03_make_fsf_files.sh
 bash 04_run_EVC_1st_level.sh
-bash check_1st_level_status.sh      # counts + ETA (uses EVC_NJOBS)
+bash check_1st_level_status.sh      # counts + ETA (uses EVC_NJOBS); --queue lists waiting jobs
 bash 05_make_anat_masks.sh          # can overlap with 04
 bash 06_make_evc_roi.sh
 bash 07_review_EVC.sh
