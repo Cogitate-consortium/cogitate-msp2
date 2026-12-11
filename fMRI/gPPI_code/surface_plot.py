@@ -16,7 +16,7 @@ from matplotlib.colors import ListedColormap, Normalize
 from matplotlib import colors
 from mne import read_surface
 from mne.label import _read_annot
-from mne.surface import read_curvature, _mesh_borders
+from mne.surface import read_curvature
 from mne.utils import get_subjects_dir, run_subprocess
 from nilearn.image import load_img
 from nilearn.surface import vol_to_surf
@@ -95,6 +95,22 @@ def shading_intensity(vertices, faces, light=np.array([0, 0, 1]), shading=0.7):
     )
     intensity[intensity > 1] = 1
     return intensity
+
+
+def _label_border_vertices(faces, scalars):
+    """Vertices on the border of a labeled region (MNE-version compatible)."""
+    try:
+        from mne.surface import _mesh_borders
+        return _mesh_borders(faces, scalars)
+    except ImportError:
+        from mne.surface import mesh_edges
+        adj = mesh_edges(faces)
+        labeled = scalars != 0
+        border = np.zeros(scalars.shape[0], dtype=bool)
+        for v in np.flatnonzero(labeled):
+            if np.any(~labeled[adj[v].indices]):
+                border[v] = True
+        return np.flatnonzero(border)
 
 
 def _as_cmap(cmap, start=0.0, end=1.0, n=128):
@@ -328,7 +344,7 @@ def plot_brain(
                 l_outline = np.zeros(vertices.shape[0]).astype(bool)
                 scalars = np.zeros(vertices.shape[0])
                 scalars[vertex_idx] = 1
-                keep_idx = _mesh_borders(faces, scalars)
+                keep_idx = _label_border_vertices(faces, scalars)
                 keep_idx = np.in1d(faces.ravel(), keep_idx)
                 keep_idx.shape = faces.shape
                 keep_idx = faces[np.any(keep_idx, axis=1)]
