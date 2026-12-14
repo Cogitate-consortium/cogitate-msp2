@@ -12,7 +12,13 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize, to_rgba
+from matplotlib.colors import (
+    BoundaryNorm,
+    LinearSegmentedColormap,
+    ListedColormap,
+    Normalize,
+    to_rgba,
+)
 from matplotlib import colors
 from mne import read_surface
 from mne.label import _read_annot
@@ -118,8 +124,27 @@ def _as_cmap(cmap, start=0.0, end=1.0, n=128):
         return cmap
     if isinstance(cmap, list):
         return ListedColormap(cmap)
+    if isinstance(cmap, str) and cmap.startswith("#"):
+        return LinearSegmentedColormap.from_list(
+            "hex_cmap", ["#f0f0f0", cmap], N=n
+        )
     base = plt.get_cmap(cmap)
     return ListedColormap(base(np.linspace(start, end, n)))
+
+
+def _face_agg(face_verts, how="mean"):
+    """Aggregate per-face vertex values. ``mean`` = mean of nonzero vertices."""
+    if how == "max":
+        return np.max(face_verts, axis=1)
+    if how == "mean":
+        nonzero = face_verts != 0
+        counts = np.sum(nonzero, axis=1)
+        sums = np.sum(np.where(nonzero, face_verts, 0.0), axis=1)
+        out = np.zeros(face_verts.shape[0], dtype=np.float64)
+        ok = counts > 0
+        out[ok] = sums[ok] / counts[ok]
+        return out
+    raise ValueError(f"unknown face aggregation: {how}")
 
 
 VIEW_STRINGS = {
@@ -142,7 +167,9 @@ VIEW_STRINGS = {
 }
 
 
-def _draw_mesh_view(fig, rect, vertices, faces, face_colors, view, brain_alpha=1):
+def _draw_mesh_view(
+    fig, rect, vertices, faces, face_colors, view, brain_alpha=1, ylim=(-0.6, 0.6)
+):
     """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
     mvp = (
         perspective(25, 1, 1, 100)
@@ -171,7 +198,7 @@ def _draw_mesh_view(fig, rect, vertices, faces, face_colors, view, brain_alpha=1
     ax = fig.add_axes(
         rect,
         xlim=[-1, +1],
-        ylim=[-0.6, +0.6],
+        ylim=list(ylim),
         frameon=False,
         aspect=1,
         xticks=[],
@@ -265,10 +292,12 @@ def plot_brain(
     vmax=None,
     overlay_method="overlay",
     overlays=None,
+    overlay_cmaps=None,
     overlay_threshold=None,
     overlay_interpolation="linear",
     overlay_agg="mean",
     outline_overlay=False,
+    colorbar_titles=None,
     electrode_activations=None,
     vertex_distance=10.0,
     vertex_scaling="linear",
@@ -286,13 +315,14 @@ def plot_brain(
     hemi
         ``lh``, ``rh``, or ``both`` (2×2: columns lh|rh, rows lateral|medial).
     overlays
-        Sequence of NIfTI paths; only the first is used (volume → pial → inflated).
+        Sequence of NIfTI paths (volume → pial → inflated). One overlay uses
+        ``cmap`` / ``colorbar_title``. Multiple overlays use ``overlay_cmaps``
+        and ``colorbar_titles`` (one colorbar each); overlap faces are blended.
     overlay_threshold
         Keep faces with abs(value) greater than this (e.g. 0 to drop zeros).
     overlay_agg
-        How vertex values become face values: ``mean`` (continuous), ``max``,
-        or ``categorical`` for integer labels 1/2/3 where 3 means both 1 and 2
-        (recomputes face labels from vertex presence so clusters are not diluted).
+        How vertex values become face values: ``mean`` (mean of nonzero
+        vertices), ``max``, or ``categorical`` (single overlay only; labels 1/2/3).
     return_mesh
         If True, skip drawing and return mesh dict (used for hemi='both').
     """
@@ -312,12 +342,14 @@ def plot_brain(
             colorbar=False,
             colorbar_title=colorbar_title,
             colorbar_title_position=colorbar_title_position,
+            colorbar_titles=colorbar_titles,
             cmap_start=cmap_start,
             cmap_end=cmap_end,
             vmin=vmin,
             vmax=vmax,
             overlay_method=overlay_method,
             overlays=overlays,
+            overlay_cmaps=overlay_cmaps,
             overlay_threshold=overlay_threshold,
             overlay_interpolation=overlay_interpolation,
             overlay_agg=overlay_agg,
@@ -334,36 +366,69 @@ def plot_brain(
         mesh_lh = plot_brain(hemi="lh", **common)
         mesh_rh = plot_brain(hemi="rh", **common)
         if figsize == (8, 6):
-            figsize = (10, 10)
+            figsize = (10, 8)
         fig = plt.figure(figsize=figsize)
-        # columns: lh | rh ; rows: lateral (top) | medial (bottom)
+        # columns: lh | rh ; rows: lateral (top) | medial (bottom).
+        # Panels nearly touch; mesh ylim is tight so brains fill the axes.
         panels = (
-            ("lh", "lateral", [0.02, 0.52, 0.44, 0.44]),
-            ("rh", "lateral", [0.48, 0.52, 0.44, 0.44]),
-            ("lh", "medial", [0.02, 0.04, 0.44, 0.44]),
-            ("rh", "medial", [0.48, 0.04, 0.44, 0.44]),
+            ("lh", "lateral", [0.01, 0.50, 0.455, 0.49]),
+            ("rh", "lateral", [0.465, 0.50, 0.455, 0.49]),
+            ("lh", "medial", [0.01, 0.01, 0.455, 0.49]),
+            ("rh", "medial", [0.465, 0.01, 0.455, 0.49]),
         )
         meshes = {"lh": mesh_lh, "rh": mesh_rh}
         for h, vname, rect in panels:
             m = meshes[h]
             view = VIEW_STRINGS[h][vname]
             _draw_mesh_view(
-                fig, rect, m["vertices"], m["faces"], m["face_colors"], view, brain_alpha
-            )
-        if colorbar and mesh_lh["vmin"] is not None and mesh_lh["vmax"] is not None:
-            _add_plot_colorbar(
                 fig,
-                cmap=mesh_lh["cmap"],
-                vmin=mesh_lh["vmin"],
-                vmax=mesh_lh["vmax"],
-                face_colors=mesh_lh["face_colors"],
-                discrete_colorbar=mesh_lh["discrete_colorbar"],
-                discrete_bounds=mesh_lh["discrete_bounds"],
-                discrete_ticks=mesh_lh["discrete_ticks"],
-                colorbar_title=colorbar_title,
-                colorbar_title_position=colorbar_title_position,
-                cax_rect=[0.93, 0.35, 0.02, 0.3],
+                rect,
+                m["vertices"],
+                m["faces"],
+                m["face_colors"],
+                view,
+                brain_alpha,
+                ylim=(-0.48, 0.48),
             )
+        if colorbar:
+            specs = mesh_lh.get("colorbar_specs") or []
+            if not specs and mesh_lh["vmin"] is not None and mesh_lh["vmax"] is not None:
+                specs = [
+                    {
+                        "cmap": mesh_lh["cmap"],
+                        "vmin": mesh_lh["vmin"],
+                        "vmax": mesh_lh["vmax"],
+                        "face_colors": mesh_lh["face_colors"],
+                        "discrete_colorbar": mesh_lh["discrete_colorbar"],
+                        "discrete_bounds": mesh_lh["discrete_bounds"],
+                        "discrete_ticks": mesh_lh["discrete_ticks"],
+                        "title": colorbar_title,
+                    }
+                ]
+            n_cb = len(specs)
+            if n_cb == 1:
+                cax_rects = [[0.93, 0.30, 0.02, 0.40]]
+            elif n_cb == 2:
+                cax_rects = [[0.93, 0.52, 0.02, 0.35], [0.93, 0.10, 0.02, 0.35]]
+            else:
+                cax_rects = [
+                    [0.93, 0.08 + i * (0.84 / n_cb), 0.02, 0.84 / n_cb - 0.02]
+                    for i in range(n_cb)
+                ]
+            for spec, cax_rect in zip(specs, cax_rects):
+                _add_plot_colorbar(
+                    fig,
+                    cmap=spec["cmap"],
+                    vmin=spec["vmin"],
+                    vmax=spec["vmax"],
+                    face_colors=spec.get("face_colors", mesh_lh["face_colors"]),
+                    discrete_colorbar=spec.get("discrete_colorbar", False),
+                    discrete_bounds=spec.get("discrete_bounds"),
+                    discrete_ticks=spec.get("discrete_ticks"),
+                    colorbar_title=spec.get("title", ""),
+                    colorbar_title_position=colorbar_title_position,
+                    cax_rect=cax_rect,
+                )
         if save_file is not None:
             plt.savefig(save_file, dpi=dpi)
             filename, _ = os.path.splitext(save_file)
@@ -468,87 +533,160 @@ def plot_brain(
     discrete_colorbar = False
     discrete_bounds = None
     discrete_ticks = None
+    colorbar_specs = []
     if overlays is not None:
-        kept_indices = np.arange(sulc_faces.shape[0])
-        img = load_img(overlays[0])
         if os.path.splitext(surface)[1] == ".pial":
             surf = surface
         else:
             surf = os.path.join(
                 subjects_dir, subject, "surf", hemi + os.path.extsep + "pial"
             )
-        overlay = vol_to_surf(img, surf, interpolation=overlay_interpolation)
-        face_verts = np.nan_to_num(overlay[faces], nan=0.0)
 
-        if overlay_agg == "categorical":
-            # Labels 1 / 2 / 3=both: recover presence per face (mean would dilute).
-            rounded = np.rint(face_verts)
-            has_a = np.any((rounded == 1) | (rounded == 3), axis=1)
-            has_b = np.any((rounded == 2) | (rounded == 3), axis=1)
-            overlay_faces = np.zeros(faces.shape[0], dtype=np.float64)
-            overlay_faces[has_a & ~has_b] = 1.0
-            overlay_faces[~has_a & has_b] = 2.0
-            overlay_faces[has_a & has_b] = 3.0
-        elif overlay_agg == "max":
-            overlay_faces = np.max(face_verts, axis=1)
+        n_ov = len(overlays)
+        cmaps_use = list(overlay_cmaps) if overlay_cmaps is not None else [cmap] * n_ov
+        if len(cmaps_use) < n_ov:
+            cmaps_use = cmaps_use + [cmaps_use[-1]] * (n_ov - len(cmaps_use))
+        titles_use = (
+            list(colorbar_titles)
+            if colorbar_titles is not None
+            else ([colorbar_title] * n_ov if n_ov > 1 else [colorbar_title])
+        )
+        if len(titles_use) < n_ov:
+            titles_use = titles_use + [""] * (n_ov - len(titles_use))
+
+        # Multi-overlay continuous: blend RGBA on overlapping faces.
+        use_multi = n_ov > 1 and overlay_agg != "categorical"
+        if use_multi:
+            accum = np.zeros((faces.shape[0], 4), dtype=np.float64)
+            weights = np.zeros(faces.shape[0], dtype=np.float64)
+            for i, ov_path in enumerate(overlays):
+                img = load_img(ov_path)
+                overlay = vol_to_surf(img, surf, interpolation=overlay_interpolation)
+                face_verts = np.nan_to_num(overlay[faces], nan=0.0)
+                overlay_faces = _face_agg(face_verts, how=overlay_agg)
+                ov_vmin = vmin
+                ov_vmax = vmax
+                if ov_vmin is None:
+                    ov_vmin = float(np.nanmin(overlay_faces))
+                if ov_vmax is None:
+                    ov_vmax = float(np.nanmax(overlay_faces))
+                thr = overlay_threshold if overlay_threshold is not None else -np.inf
+                kept = np.abs(overlay_faces) > thr
+                cmap_obj = _as_cmap(cmaps_use[i], cmap_start, cmap_end)
+                denom = ov_vmax - ov_vmin if ov_vmax != ov_vmin else 1.0
+                scaled = np.clip((overlay_faces - ov_vmin) / denom, 0.0, 1.0)
+                rgba = cmap_obj(scaled)
+                accum[kept] += rgba[kept]
+                weights[kept] += 1.0
+                colorbar_specs.append(
+                    {
+                        "cmap": cmap_obj,
+                        "vmin": ov_vmin,
+                        "vmax": ov_vmax,
+                        "face_colors": rgba,
+                        "discrete_colorbar": False,
+                        "discrete_bounds": None,
+                        "discrete_ticks": None,
+                        "title": titles_use[i],
+                    }
+                )
+            painted = weights > 0
+            face_colors[painted] = accum[painted] / weights[painted, None]
+            if colorbar_specs:
+                vmin = colorbar_specs[0]["vmin"]
+                vmax = colorbar_specs[0]["vmax"]
+                cmap = colorbar_specs[0]["cmap"]
         else:
-            overlay_faces = np.mean(face_verts, axis=1)
+            kept_indices = np.arange(sulc_faces.shape[0])
+            img = load_img(overlays[0])
+            overlay = vol_to_surf(img, surf, interpolation=overlay_interpolation)
+            face_verts = np.nan_to_num(overlay[faces], nan=0.0)
 
-        if vmin is None:
-            vmin = float(np.nanmin(overlay_faces))
-        if vmax is None:
-            vmax = float(np.nanmax(overlay_faces))
-
-        if overlay_threshold is not None:
-            valid_indices = np.where(np.abs(overlay_faces) > overlay_threshold)[0]
-            kept_indices = [i for i in kept_indices if i in valid_indices]
-
-        if overlay_agg == "categorical":
-            if isinstance(cmap, list):
-                color_list = [to_rgba(c) for c in cmap]
+            if overlay_agg == "categorical":
+                rounded = np.rint(face_verts)
+                has_a = np.any((rounded == 1) | (rounded == 3), axis=1)
+                has_b = np.any((rounded == 2) | (rounded == 3), axis=1)
+                overlay_faces = np.zeros(faces.shape[0], dtype=np.float64)
+                overlay_faces[has_a & ~has_b] = 1.0
+                overlay_faces[~has_a & has_b] = 2.0
+                overlay_faces[has_a & has_b] = 3.0
             else:
-                base = plt.get_cmap(cmap)
-                color_list = [base(x) for x in (0.0, 0.5, 1.0)]
-            while len(color_list) < 3:
-                color_list.append(color_list[-1])
-            cmap_obj = ListedColormap(color_list[:3])
-            for lab, rgba in ((1, color_list[0]), (2, color_list[1]), (3, color_list[2])):
-                idx = np.intersect1d(kept_indices, np.where(overlay_faces == lab)[0])
-                if idx.size:
-                    face_colors[idx] = rgba
-            discrete_colorbar = True
-            discrete_bounds = [0.5, 1.5, 2.5, 3.5]
-            discrete_ticks = [1, 2, 3]
-            vmin, vmax = 1.0, 3.0
-            cmap = cmap_obj
-        else:
-            cmap_obj = _as_cmap(cmap, cmap_start, cmap_end)
-            denom = vmax - vmin if vmax != vmin else 1.0
-            scaled = (overlay_faces - vmin) / denom
-            face_colors[kept_indices] = cmap_obj(scaled[kept_indices])
-            cmap = cmap_obj
+                overlay_faces = _face_agg(face_verts, how=overlay_agg)
 
-        if outline_overlay:
-            from nilearn.plotting.surf_plotting import _get_faces_on_edge
-            from nilearn.regions import Parcellations
+            if vmin is None:
+                vmin = float(np.nanmin(overlay_faces))
+            if vmax is None:
+                vmax = float(np.nanmax(overlay_faces))
 
-            ward = Parcellations(
-                method="ward",
-                n_parcels=50,
-                standardize=False,
-                smoothing_fwhm=None,
-                memory="nilearn_cache",
-                memory_level=1,
-                verbose=0,
+            if overlay_threshold is not None:
+                valid_indices = np.where(np.abs(overlay_faces) > overlay_threshold)[0]
+                kept_indices = [i for i in kept_indices if i in valid_indices]
+
+            if overlay_agg == "categorical":
+                if isinstance(cmap, list):
+                    color_list = [to_rgba(c) for c in cmap]
+                else:
+                    base = plt.get_cmap(cmap)
+                    color_list = [base(x) for x in (0.0, 0.5, 1.0)]
+                while len(color_list) < 3:
+                    color_list.append(color_list[-1])
+                cmap_obj = ListedColormap(color_list[:3])
+                for lab, rgba in (
+                    (1, color_list[0]),
+                    (2, color_list[1]),
+                    (3, color_list[2]),
+                ):
+                    idx = np.intersect1d(
+                        kept_indices, np.where(overlay_faces == lab)[0]
+                    )
+                    if idx.size:
+                        face_colors[idx] = rgba
+                discrete_colorbar = True
+                discrete_bounds = [0.5, 1.5, 2.5, 3.5]
+                discrete_ticks = [1, 2, 3]
+                vmin, vmax = 1.0, 3.0
+                cmap = cmap_obj
+            else:
+                cmap_obj = _as_cmap(cmap, cmap_start, cmap_end)
+                denom = vmax - vmin if vmax != vmin else 1.0
+                scaled = (overlay_faces - vmin) / denom
+                face_colors[kept_indices] = cmap_obj(scaled[kept_indices])
+                cmap = cmap_obj
+
+            colorbar_specs.append(
+                {
+                    "cmap": cmap,
+                    "vmin": vmin,
+                    "vmax": vmax,
+                    "face_colors": face_colors,
+                    "discrete_colorbar": discrete_colorbar,
+                    "discrete_bounds": discrete_bounds,
+                    "discrete_ticks": discrete_ticks,
+                    "title": titles_use[0] if titles_use else colorbar_title,
+                }
             )
-            ward.fit(img)
-            texture = vol_to_surf(ward.labels_img_, surf)
-            texture[overlay == 0] = 0
-            texture[overlay > overlay_threshold] = 1
-            for level in np.unique(texture):
-                roi_indices = np.where(texture == level)[0]
-                faces_outside = _get_faces_on_edge(faces, roi_indices)
-                face_colors[faces_outside] = [0.0, 0.0, 0.0, 1.0]
+
+            if outline_overlay:
+                from nilearn.plotting.surf_plotting import _get_faces_on_edge
+                from nilearn.regions import Parcellations
+
+                ward = Parcellations(
+                    method="ward",
+                    n_parcels=50,
+                    standardize=False,
+                    smoothing_fwhm=None,
+                    memory="nilearn_cache",
+                    memory_level=1,
+                    verbose=0,
+                )
+                ward.fit(img)
+                texture = vol_to_surf(ward.labels_img_, surf)
+                texture[overlay == 0] = 0
+                texture[overlay > overlay_threshold] = 1
+                for level in np.unique(texture):
+                    roi_indices = np.where(texture == level)[0]
+                    faces_outside = _get_faces_on_edge(faces, roi_indices)
+                    face_colors[faces_outside] = [0.0, 0.0, 0.0, 1.0]
 
     label_masks = []
     label_val = []
@@ -644,6 +782,7 @@ def plot_brain(
             "discrete_colorbar": discrete_colorbar,
             "discrete_bounds": discrete_bounds,
             "discrete_ticks": discrete_ticks,
+            "colorbar_specs": colorbar_specs,
         }
 
     fig = plt.figure(figsize=figsize)

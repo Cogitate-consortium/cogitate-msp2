@@ -22,7 +22,6 @@ matplotlib.use("Agg")
 
 import nibabel as nib
 import numpy as np
-from nilearn.image import resample_to_img
 
 CODE_DIR = Path(__file__).resolve().parent
 CODE_ROOT = CODE_DIR.parent
@@ -41,7 +40,6 @@ DEFAULT_SEED = "FFA"
 # VG purple / Replay orange (same pairing as decoding surface plots)
 COLOR_DAT = "#8B2BE2"
 COLOR_NOGO = "#D55E00"
-COLOR_BOTH = "#029E73"
 Z_CMAP = "Reds"
 
 GFEAT_GLOB = (
@@ -120,7 +118,50 @@ def plot_map(
         colorbar=colorbar,
         colorbar_title=colorbar_title,
         scanner2tkr=(0, 0, 0),
-        figsize=(10, 10),
+        figsize=(10, 8),
+        save_file=str(save_file),
+        dpi=300,
+    )
+    plt_close()
+
+
+def plot_dual_map(
+    nifti_a: Path,
+    nifti_b: Path,
+    save_file: Path,
+    *,
+    cmap_a,
+    cmap_b,
+    title_a: str,
+    title_b: str,
+    vmin: float,
+    vmax: float,
+    subjects_dir: Path,
+) -> None:
+    """Both conditions on one surface; one continuous colorbar per condition."""
+    save_file.parent.mkdir(parents=True, exist_ok=True)
+    plot_brain(
+        subject="fsaverage",
+        subjects_dir=str(subjects_dir),
+        surface="inflated",
+        hemi="both",
+        sulc_map="curv",
+        parc=None,
+        cmap=cmap_a,
+        cmap_start=0.15,
+        cmap_end=1.0,
+        vmin=vmin,
+        vmax=vmax,
+        overlays=[str(nifti_a), str(nifti_b)],
+        overlay_cmaps=[cmap_a, cmap_b],
+        colorbar_titles=[title_a, title_b],
+        overlay_threshold=0.0,
+        overlay_interpolation="linear",
+        overlay_agg="mean",
+        outline_overlay=False,
+        colorbar=True,
+        scanner2tkr=(0, 0, 0),
+        figsize=(10, 8),
         save_file=str(save_file),
         dpi=300,
     )
@@ -131,28 +172,6 @@ def plt_close() -> None:
     import matplotlib.pyplot as plt
 
     plt.close("all")
-
-
-def write_combined_labels(dat_path: Path, nogo_path: Path, out_path: Path) -> Path:
-    dat_img = nib.load(str(dat_path))
-    nogo_img = resample_to_img(
-        nib.load(str(nogo_path)), dat_img, interpolation="nearest"
-    )
-    dat = np.asanyarray(dat_img.get_fdata(), dtype=np.float64)
-    nogo = np.asanyarray(nogo_img.get_fdata(), dtype=np.float64)
-    labels = np.zeros(dat.shape, dtype=np.float32)
-    dat_pos = np.isfinite(dat) & (dat != 0)
-    nogo_pos = np.isfinite(nogo) & (nogo != 0)
-    labels[dat_pos] = 1.0
-    labels[nogo_pos] = 2.0
-    labels[dat_pos & nogo_pos] = 3.0
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    nib.save(nib.Nifti1Image(labels, dat_img.affine, dat_img.header), str(out_path))
-    n1 = int(np.sum((labels == 1)))
-    n2 = int(np.sum((labels == 2)))
-    n3 = int(np.sum((labels == 3)))
-    print(f"  combined labels: dAT-only={n1} no-go-only={n2} overlap={n3}")
-    return out_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -179,8 +198,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--vmax",
         type=float,
-        default=4.5,
-        help="colorbar ceiling for z maps (default 4.5)",
+        default=4.0,
+        help="colorbar ceiling for z maps (default 4.0)",
     )
     return p.parse_args()
 
@@ -231,25 +250,18 @@ def main() -> int:
             subjects_dir=subjects_dir,
         )
 
-    combined = write_combined_labels(
+    dest = out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go.png"
+    print(f">> {dest.name}  (purple=dAT-seen, orange=AT-seen-no-go; overlap blended)")
+    plot_dual_map(
         paths["dAT-seen"],
         paths["AT-seen-no-go"],
-        out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go_labels.nii.gz",
-    )
-    combined_cmap = [COLOR_DAT, COLOR_NOGO, COLOR_BOTH]
-    dest = out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go.png"
-    print(f">> {dest.name}  (1=dAT-seen 2=AT-seen-no-go 3=overlap)")
-    plot_map(
-        combined,
         dest,
-        cmap=combined_cmap,
-        vmin=1.0,
-        vmax=3.0,
-        overlay_threshold=0.5,
-        overlay_interpolation="nearest",
-        overlay_agg="categorical",
-        colorbar=True,
-        colorbar_title="1 dAT  2 no-go  3 both",
+        cmap_a=COLOR_DAT,
+        cmap_b=COLOR_NOGO,
+        title_a="dAT-seen z",
+        title_b="AT-seen-no-go z",
+        vmin=args.vmin,
+        vmax=args.vmax,
         subjects_dir=subjects_dir,
     )
 
