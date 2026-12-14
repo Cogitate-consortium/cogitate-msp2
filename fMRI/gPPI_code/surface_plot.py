@@ -147,20 +147,59 @@ def _face_agg(face_verts, how="mean"):
     raise ValueError(f"unknown face aggregation: {how}")
 
 
-def _paint_overlay_outline(face_colors, faces, kept_face_idx, color=(0.0, 0.0, 0.0, 1.0)):
-    """Paint a black rim on faces at the edge of the significant overlay."""
-    kept = np.asarray(kept_face_idx, dtype=int)
-    if kept.size == 0:
-        return
-    from nilearn.plotting.surf_plotting import _get_faces_on_edge
+def _paint_overlay_outline(
+    face_colors,
+    faces,
+    kept_face_idx,
+    color=(0.0, 0.0, 0.0, 1.0),
+    width=3,
+):
+    """Paint a black rim on faces at the edge of the significant overlay.
 
-    sig_verts = np.unique(faces[kept].ravel())
-    if sig_verts.size == 0:
+    Uses face adjacency so the rim stays on the cluster. ``width`` is how many
+    faces thick the outline is (fsaverage faces are tiny; 1 is usually invisible).
+    """
+    kept_idx = np.asarray(kept_face_idx, dtype=int)
+    if kept_idx.size == 0:
         return
-    edge = _get_faces_on_edge(faces, sig_verts)
-    edge = np.intersect1d(edge, kept)
-    if edge.size:
-        face_colors[edge] = color
+    n_faces = faces.shape[0]
+    sig = np.zeros(n_faces, dtype=bool)
+    sig[kept_idx] = True
+
+    # Edge -> neighboring face ids (manifold: usually 1–2 faces per edge).
+    from collections import defaultdict
+
+    edge_to_faces = defaultdict(list)
+    for fi, tri in enumerate(faces):
+        a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
+        for e in ((a, b), (b, c), (c, a)):
+            edge_to_faces[(e[0], e[1]) if e[0] < e[1] else (e[1], e[0])].append(fi)
+
+    border = np.zeros(n_faces, dtype=bool)
+    for fi in kept_idx:
+        a, b, c = faces[fi]
+        for e in ((int(a), int(b)), (int(b), int(c)), (int(c), int(a))):
+            key = (e[0], e[1]) if e[0] < e[1] else (e[1], e[0])
+            nbrs = edge_to_faces[key]
+            # Boundary of the mesh, or shared with a non-significant face.
+            if len(nbrs) < 2 or any((n != fi) and (not sig[n]) for n in nbrs):
+                border[fi] = True
+                break
+
+    # Grow the rim inward over significant faces for visibility.
+    for _ in range(max(0, int(width) - 1)):
+        grow = np.zeros(n_faces, dtype=bool)
+        for fi in np.flatnonzero(border):
+            a, b, c = faces[fi]
+            for e in ((int(a), int(b)), (int(b), int(c)), (int(c), int(a))):
+                key = (e[0], e[1]) if e[0] < e[1] else (e[1], e[0])
+                for n in edge_to_faces[key]:
+                    if sig[n]:
+                        grow[n] = True
+        border |= grow
+
+    if np.any(border):
+        face_colors[border] = color
 
 
 VIEW_STRINGS = {
