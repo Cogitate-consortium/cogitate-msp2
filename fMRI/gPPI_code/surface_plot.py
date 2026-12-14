@@ -305,7 +305,7 @@ def _render_mesh_panel_rgba(
 
 
 def _compose_panel_grid(
-    panels, gap_x=4, gap_y=28, bg=(255, 255, 255, 255), outer_pad=2
+    panels, gap_x=50, gap_y=28, bg=(255, 255, 255, 255), outer_pad=2
 ):
     """Compose a 2×2 opaque RGBA grid; trim white from outer top/bottom only."""
     assert len(panels) == 2 and all(len(row) == 2 for row in panels)
@@ -367,7 +367,7 @@ def _compose_panel_grid(
     return stacked
 
 
-def _compose_panel_row(panels, gap_x=8, bg=(255, 255, 255, 255), outer_pad=2):
+def _compose_panel_row(panels, gap_x=50, bg=(255, 255, 255, 255), outer_pad=2):
     """Compose a 1×N opaque RGBA row; trim white from top and bottom."""
     assert len(panels) >= 1
     row_h = max(p.shape[0] for p in panels)
@@ -400,7 +400,7 @@ def _compose_2x2_corner_empty(
     top_left,
     top_right,
     bottom_right,
-    gap_x=10,
+    gap_x=50,
     gap_y=28,
     bg=(255, 255, 255, 255),
     outer_pad=2,
@@ -761,7 +761,7 @@ def plot_brain(
             )
         grid = _compose_panel_grid(
             [[cropped[0], cropped[1]], [cropped[2], cropped[3]]],
-            gap_x=4,
+            gap_x=50,
             gap_y=28,
         )
         specs = None

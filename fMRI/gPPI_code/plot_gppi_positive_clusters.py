@@ -251,7 +251,7 @@ def plot_nogo_medial_dat_lh_lateral(
         subjects_dir=subjects_dir,
         dpi=dpi,
     )
-    grid = _compose_panel_row(panels, gap_x=10)
+    grid = _compose_panel_row(panels, gap_x=50)
     _savefig_rgb_grid(
         grid,
         str(save_file),
@@ -287,7 +287,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         dpi=dpi,
     )
     grid, bl_rect = _compose_2x2_corner_empty(
-        panels[0], panels[1], panels[2], gap_x=10, gap_y=28
+        panels[0], panels[1], panels[2], gap_x=50, gap_y=28
     )
     _savefig_rgb_grid(
         grid,
