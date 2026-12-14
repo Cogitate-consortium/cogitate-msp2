@@ -10,6 +10,8 @@
 # Step 12: voxel-wise Bayes Factor maps.
 # Step 13: BF ROI summary CSVs.
 # Step 14: frequentist cluster-corrected ROI voxel-count CSVs.
+# Figures: inflated positive-cluster plots from plot_gppi_positive_clusters.py
+#   ({BIDS_ROOT}/derivatives/gppi/figures/gppi_positive_clusters/).
 #
 # Usage: bash gPPI_code/fetch_derivatives.sh
 # Optional: BIDS_ROOT, DEST, FILTER_COL (default SYNCHRONY_min_seen).
@@ -180,6 +182,33 @@ fetch_condition() {
     done
 }
 
+fetch_figures() {
+    local src="${GPPI_DERIV}/figures/gppi_positive_clusters"
+    local out="${DEST}/gppi/figures/gppi_positive_clusters"
+    local -a files
+    local f
+
+    echo "==== figures (gppi_positive_clusters) ===="
+    if [ ! -d "$src" ]; then
+        echo "WARN: missing figure directory ${src}" >&2
+        n_missing=$((n_missing + 1))
+        return 0
+    fi
+    shopt -s nullglob
+    files=( "${src}"/* )
+    shopt -u nullglob
+    if [ ${#files[@]} -eq 0 ]; then
+        echo "WARN: no files in ${src}" >&2
+        n_missing=$((n_missing + 1))
+        return 0
+    fi
+    for f in "${files[@]}"; do
+        if [ -f "$f" ]; then
+            copy_one "$f" "${out}/$(basename "$f")"
+        fi
+    done
+}
+
 echo "BIDS_ROOT=${BIDS_ROOT}"
 echo "DEST=${DEST}"
 echo "FILTER_COL=${FILTER_COL}"
@@ -187,6 +216,7 @@ echo "FILTER_COL=${FILTER_COL}"
 fetch_condition AT-seen-go Replay
 fetch_condition AT-seen-no-go Replay
 fetch_condition dAT-seen VG
+fetch_figures
 
 echo ">> copied=${n_copied} missing=${n_missing}"
 if [ "$n_missing" -gt 0 ]; then
