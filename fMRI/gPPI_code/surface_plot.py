@@ -242,18 +242,87 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     return t[zorder, :], fcolor[zorder, :]
 
 
-def _outline_segments_xy(vertices, outline_edges, view):
-    """Project boundary edges to 2D line segments for LineCollection."""
+def _outline_segments_xy(
+    vertices, faces, outline_edges, view, grid=384, z_slack=0.02
+):
+    """Project visible boundary edges to 2D segments (depth-culled).
+
+    Smaller projected ``z`` is closer to the camera (same convention as mesh
+    paint order). Edges whose midpoint sits behind the local surface z-buffer
+    are dropped so outlines do not show through the brain.
+    """
     if outline_edges is None:
         return None
     edges = np.asarray(outline_edges)
     if edges.size == 0:
         return None
-    xy, _ = _project_vertices_xy(vertices, view)
-    return xy[edges]  # (n, 2, 2)
+    xy, z = _project_vertices_xy(vertices, view)
+
+    # Coarse front-most z-buffer from all mesh vertices (smaller z = closer).
+    g = int(grid)
+    zbuf = np.full((g, g), np.inf, dtype=np.float64)
+    gx = np.clip(((xy[:, 0] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    gy = np.clip(((xy[:, 1] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    order = np.argsort(-z)  # far → near so nearer samples overwrite
+    zbuf[gy[order], gx[order]] = z[order]
+    padded = np.pad(zbuf, 1, constant_values=np.inf)
+    zbuf = np.minimum(
+        zbuf,
+        np.minimum(
+            np.minimum(padded[1:-1, :-2], padded[1:-1, 2:]),
+            np.minimum(padded[:-2, 1:-1], padded[2:, 1:-1]),
+        ),
+    )
+
+    # Front-facing triangles in this 2D projection (positive signed area).
+    a = xy[faces[:, 0]]
+    b = xy[faces[:, 1]]
+    c = xy[faces[:, 2]]
+    signed = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (
+        c[:, 0] - a[:, 0]
+    )
+    front_face = signed > 0
+
+    # Map each outline edge → neighboring face ids (built only for outline edges).
+    face_edges = np.stack(
+        [
+            np.sort(faces[:, [0, 1]], axis=1),
+            np.sort(faces[:, [1, 2]], axis=1),
+            np.sort(faces[:, [2, 0]], axis=1),
+        ],
+        axis=1,
+    ).reshape(-1, 2)
+    face_ids = np.repeat(np.arange(len(faces)), 3)
+    # Keep only rows for outline edge keys.
+    e_sorted = np.sort(edges, axis=1)
+    # Hash edges to match: pack two ints into one key.
+    def _pack(e2):
+        return e2[:, 0].astype(np.int64) * (np.int64(faces.max()) + 1) + e2[:, 1].astype(
+            np.int64
+        )
+
+    outline_keys = _pack(e_sorted)
+    face_keys = _pack(face_edges)
+    # For each outline edge, front-facing if any incident face is front-facing.
+    key_to_front = {}
+    for k, fi in zip(face_keys, face_ids):
+        if front_face[fi]:
+            key_to_front[int(k)] = True
+    front_edge = np.array(
+        [key_to_front.get(int(k), False) for k in outline_keys], dtype=bool
+    )
+
+    mid_xy = xy[edges].mean(axis=1)
+    mid_z = z[edges].mean(axis=1)
+    mx = np.clip(((mid_xy[:, 0] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    my = np.clip(((mid_xy[:, 1] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    visible = front_edge & (mid_z <= zbuf[my, mx] + z_slack)
+    if not np.any(visible):
+        return None
+    return xy[edges[visible]]
 
 
-def _add_outline_lines(ax, segments, color="black", linewidth=1.25):
+def _add_outline_lines(ax, segments, color="black", linewidth=0.55):
     if segments is None or len(segments) == 0:
         return None
     lc = LineCollection(
@@ -296,7 +365,9 @@ def _draw_mesh_view(
         t, closed=True, antialiased=False, facecolor=c, edgecolor=c, linewidth=0
     )
     ax.add_collection(collection)
-    _add_outline_lines(ax, _outline_segments_xy(vertices, outline_edges, view))
+    _add_outline_lines(
+        ax, _outline_segments_xy(vertices, faces, outline_edges, view)
+    )
     return ax
 
 
@@ -382,7 +453,9 @@ def _render_mesh_panel_rgba(
         linewidth=0,
     )
     ax.add_collection(collection)
-    _add_outline_lines(ax, _outline_segments_xy(vertices, outline_edges, view))
+    _add_outline_lines(
+        ax, _outline_segments_xy(vertices, faces, outline_edges, view)
+    )
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba()).copy()
     plt.close(fig)
