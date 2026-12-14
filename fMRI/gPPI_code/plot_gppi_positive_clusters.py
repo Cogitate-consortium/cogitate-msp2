@@ -94,7 +94,7 @@ def plot_map(
     colorbar_title: str,
     subjects_dir: Path,
     overlay_interpolation: str = "linear",
-    overlay_agg: str = "mean",
+    overlay_agg: str = "max",
 ) -> None:
     """One figure: lh|rh columns, lateral (top) / medial (bottom)."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
@@ -157,7 +157,7 @@ def plot_dual_map(
         colorbar_titles=[title_a, title_b],
         overlay_threshold=0.0,
         overlay_interpolation="linear",
-        overlay_agg="mean",
+        overlay_agg="max",
         outline_overlay=False,
         colorbar=True,
         scanner2tkr=(0, 0, 0),

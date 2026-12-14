@@ -167,10 +167,8 @@ VIEW_STRINGS = {
 }
 
 
-def _draw_mesh_view(
-    fig, rect, vertices, faces, face_colors, view, brain_alpha=1, ylim=(-0.6, 0.6)
-):
-    """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
+def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
+    """Return (triangles_xy, face_rgba) for one view after shading and Z-sort."""
     mvp = (
         perspective(25, 1, 1, 100)
         @ translate(0, 0, -3 - (view[2] > 0) * 1)
@@ -188,13 +186,21 @@ def _draw_mesh_view(
     fcolor[:, 0] *= intensity
     fcolor[:, 1] *= intensity
     fcolor[:, 2] *= intensity
+    fcolor[:, 3] *= brain_alpha
     v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
     v /= v[:, 3].reshape(-1, 1)
     v = v[faces]
     t = v[:, :, :2]
     z = -v[:, :, 2].mean(axis=1)
     zorder = np.argsort(z)
-    t, c = t[zorder, :], fcolor[zorder, :]
+    return t[zorder, :], fcolor[zorder, :]
+
+
+def _draw_mesh_view(
+    fig, rect, vertices, faces, face_colors, view, brain_alpha=1, ylim=(-0.6, 0.6)
+):
+    """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
+    t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
     ax = fig.add_axes(
         rect,
         xlim=[-1, +1],
@@ -208,9 +214,84 @@ def _draw_mesh_view(
     collection = PolyCollection(
         t, closed=True, antialiased=False, facecolor=c, edgecolor=c, linewidth=0
     )
-    collection.set_alpha(brain_alpha)
     ax.add_collection(collection)
     return ax
+
+
+def _crop_rgba(rgba, pad=4, alpha_thr=8, white_thr=250):
+    """Tight-crop an RGBA image to non-empty (non-transparent / non-white) content."""
+    rgba = np.asarray(rgba)
+    if rgba.ndim != 3 or rgba.shape[2] < 3:
+        return rgba
+    alpha = rgba[:, :, 3] if rgba.shape[2] == 4 else np.full(rgba.shape[:2], 255)
+    rgb = rgba[:, :, :3]
+    content = (alpha > alpha_thr) & np.any(rgb < white_thr, axis=2)
+    if not np.any(content):
+        return rgba
+    rows = np.any(content, axis=1)
+    cols = np.any(content, axis=0)
+    r0, r1 = np.flatnonzero(rows)[[0, -1]]
+    c0, c1 = np.flatnonzero(cols)[[0, -1]]
+    r0 = max(0, r0 - pad)
+    c0 = max(0, c0 - pad)
+    r1 = min(rgba.shape[0] - 1, r1 + pad)
+    c1 = min(rgba.shape[1] - 1, c1 + pad)
+    return rgba[r0 : r1 + 1, c0 : c1 + 1]
+
+
+def _render_mesh_panel_rgba(
+    vertices, faces, face_colors, view, brain_alpha=1, dpi=200, panel_size=4.0
+):
+    """Render one mesh view to a tightly cropped RGBA uint8 array."""
+    fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi)
+    fig.patch.set_alpha(0.0)
+    ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
+    ax.set_xlim(-1, 1)
+    ax.set_ylim(-0.55, 0.55)
+    ax.set_facecolor("none")
+    ax.patch.set_alpha(0.0)
+    t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
+    collection = PolyCollection(
+        t, closed=True, antialiased=True, facecolor=c, edgecolor=c, linewidth=0
+    )
+    ax.add_collection(collection)
+    fig.canvas.draw()
+    rgba = np.asarray(fig.canvas.buffer_rgba()).copy()
+    plt.close(fig)
+    return _crop_rgba(rgba)
+
+
+def _compose_panel_grid(panels, gap=6, bg=(255, 255, 255, 255)):
+    """Compose a 2×2 list-of-lists of RGBA panels with a small pixel gap."""
+    assert len(panels) == 2 and all(len(row) == 2 for row in panels)
+    row_h = [max(panels[r][0].shape[0], panels[r][1].shape[0]) for r in range(2)]
+    col_w = [max(panels[0][c].shape[1], panels[1][c].shape[1]) for c in range(2)]
+
+    def _pad_to(img, h, w):
+        out = np.full((h, w, 4), bg, dtype=np.uint8)
+        y0 = (h - img.shape[0]) // 2
+        x0 = (w - img.shape[1]) // 2
+        # Alpha-composite so transparent crop padding does not punch holes.
+        src = img.astype(np.float32)
+        a = src[:, :, 3:4] / 255.0
+        dst = out[y0 : y0 + img.shape[0], x0 : x0 + img.shape[1]].astype(np.float32)
+        blended = src * a + dst * (1.0 - a)
+        blended[:, :, 3] = 255.0
+        out[y0 : y0 + img.shape[0], x0 : x0 + img.shape[1]] = np.round(blended).astype(
+            np.uint8
+        )
+        return out
+
+    cells = [
+        [_pad_to(panels[r][c], row_h[r], col_w[c]) for c in range(2)]
+        for r in range(2)
+    ]
+    vgap0 = np.full((row_h[0], gap, 4), bg, dtype=np.uint8)
+    vgap1 = np.full((row_h[1], gap, 4), bg, dtype=np.uint8)
+    top = np.concatenate([cells[0][0], vgap0, cells[0][1]], axis=1)
+    bot = np.concatenate([cells[1][0], vgap1, cells[1][1]], axis=1)
+    hgap = np.full((gap, top.shape[1], 4), bg, dtype=np.uint8)
+    return np.concatenate([top, hgap, bot], axis=0)
 
 
 def _add_plot_colorbar(
@@ -365,31 +446,41 @@ def plot_brain(
         )
         mesh_lh = plot_brain(hemi="lh", **common)
         mesh_rh = plot_brain(hemi="rh", **common)
+        meshes = {"lh": mesh_lh, "rh": mesh_rh}
+        # Render each view alone, crop whitespace, then pack (no overlapping axes).
+        panel_order = (
+            ("lh", "lateral"),
+            ("rh", "lateral"),
+            ("lh", "medial"),
+            ("rh", "medial"),
+        )
+        cropped = []
+        for h, vname in panel_order:
+            m = meshes[h]
+            cropped.append(
+                _render_mesh_panel_rgba(
+                    m["vertices"],
+                    m["faces"],
+                    m["face_colors"],
+                    VIEW_STRINGS[h][vname],
+                    brain_alpha=brain_alpha,
+                    dpi=max(dpi, 200),
+                )
+            )
+        grid = _compose_panel_grid(
+            [[cropped[0], cropped[1]], [cropped[2], cropped[3]]],
+            gap=4,
+        )
+
         if figsize == (8, 6):
             figsize = (10, 8)
-        fig = plt.figure(figsize=figsize)
-        # columns: lh | rh ; rows: lateral (top) | medial (bottom).
-        # Panels nearly touch; mesh ylim is tight so brains fill the axes.
-        panels = (
-            ("lh", "lateral", [0.01, 0.50, 0.455, 0.49]),
-            ("rh", "lateral", [0.465, 0.50, 0.455, 0.49]),
-            ("lh", "medial", [0.01, 0.01, 0.455, 0.49]),
-            ("rh", "medial", [0.465, 0.01, 0.455, 0.49]),
-        )
-        meshes = {"lh": mesh_lh, "rh": mesh_rh}
-        for h, vname, rect in panels:
-            m = meshes[h]
-            view = VIEW_STRINGS[h][vname]
-            _draw_mesh_view(
-                fig,
-                rect,
-                m["vertices"],
-                m["faces"],
-                m["face_colors"],
-                view,
-                brain_alpha,
-                ylim=(-0.48, 0.48),
-            )
+        fig = plt.figure(figsize=figsize, facecolor="white")
+        # Leave a strip on the right for colorbar(s).
+        ax = fig.add_axes([0.02, 0.02, 0.84, 0.96])
+        ax.imshow(grid)
+        ax.set_axis_off()
+        ax.set_aspect("equal")
+
         if colorbar:
             specs = mesh_lh.get("colorbar_specs") or []
             if not specs and mesh_lh["vmin"] is not None and mesh_lh["vmax"] is not None:
@@ -407,12 +498,12 @@ def plot_brain(
                 ]
             n_cb = len(specs)
             if n_cb == 1:
-                cax_rects = [[0.93, 0.30, 0.02, 0.40]]
+                cax_rects = [[0.90, 0.28, 0.03, 0.44]]
             elif n_cb == 2:
-                cax_rects = [[0.93, 0.52, 0.02, 0.35], [0.93, 0.10, 0.02, 0.35]]
+                cax_rects = [[0.90, 0.52, 0.03, 0.35], [0.90, 0.10, 0.03, 0.35]]
             else:
                 cax_rects = [
-                    [0.93, 0.08 + i * (0.84 / n_cb), 0.02, 0.84 / n_cb - 0.02]
+                    [0.90, 0.08 + i * (0.84 / n_cb), 0.03, 0.84 / n_cb - 0.02]
                     for i in range(n_cb)
                 ]
             for spec, cax_rect in zip(specs, cax_rects):
@@ -430,11 +521,9 @@ def plot_brain(
                     cax_rect=cax_rect,
                 )
         if save_file is not None:
-            plt.savefig(save_file, dpi=dpi)
+            plt.savefig(save_file, dpi=dpi, facecolor="white")
             filename, _ = os.path.splitext(save_file)
-            for axx in [ax for ax in fig.axes if ax.get_label() == "mesh"]:
-                axx.collections[0].set_rasterized(True)
-            plt.savefig(filename + ".svg", transparent=True, dpi=dpi)
+            plt.savefig(filename + ".svg", transparent=False, dpi=dpi, facecolor="white")
         return fig
 
     if views is None:
