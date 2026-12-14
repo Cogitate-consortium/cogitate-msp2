@@ -3,7 +3,8 @@
 
 Positive = 3rd-level thresh_zstat1 (pref > nonpref). Conditions with FFA
 clusters: dAT-seen and AT-seen-no-go. Maps come from the 3rd-level .gfeat.
-Also writes a 1×3 strip: AT-seen-no-go medial (lh, rh) then dAT-seen lh lateral.
+Also writes a 1×3 strip and a 2×2 layout (AT-seen-no-go medials on top,
+dAT-seen lh lateral bottom-right, colorbar bottom-left).
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -33,6 +34,7 @@ from demo_paths import BIDS_ROOT as _DP_BIDS  # noqa: E402
 from surface_plot import (  # noqa: E402
     VIEW_STRINGS,
     _as_cmap,
+    _compose_2x2_corner_empty,
     _compose_panel_row,
     _render_mesh_panel_rgba,
     _savefig_rgb_grid,
@@ -167,19 +169,17 @@ def _mesh_kwargs(
     )
 
 
-def plot_nogo_medial_dat_lh_lateral(
+def _nogo_medial_dat_lh_panels(
     nifti_nogo: Path,
     nifti_dat: Path,
-    save_file: Path,
     *,
     cmap,
     vmin: float,
     vmax: float,
     subjects_dir: Path,
     dpi: int = 300,
-) -> None:
-    """L→R: AT-seen-no-go lh/rh medial, then dAT-seen lh lateral."""
-    save_file.parent.mkdir(parents=True, exist_ok=True)
+) -> tuple[list, list, int]:
+    """Render AT-seen-no-go lh/rh medial and dAT-seen lh lateral panels."""
     common_nogo = _mesh_kwargs(
         nifti_nogo, cmap=cmap, vmin=vmin, vmax=vmax, subjects_dir=subjects_dir
     )
@@ -214,11 +214,9 @@ def plot_nogo_medial_dat_lh_lateral(
             dpi=panel_dpi,
         ),
     ]
-    grid = _compose_panel_row(panels, gap_x=10)
-    cmap_obj = _as_cmap(cmap, 0.15, 1.0)
     specs = [
         {
-            "cmap": cmap_obj,
+            "cmap": _as_cmap(cmap, 0.15, 1.0),
             "vmin": vmin,
             "vmax": vmax,
             "face_colors": mesh_nogo_lh["face_colors"],
@@ -228,6 +226,32 @@ def plot_nogo_medial_dat_lh_lateral(
             "title": "z",
         }
     ]
+    return panels, specs, panel_dpi
+
+
+def plot_nogo_medial_dat_lh_lateral(
+    nifti_nogo: Path,
+    nifti_dat: Path,
+    save_file: Path,
+    *,
+    cmap,
+    vmin: float,
+    vmax: float,
+    subjects_dir: Path,
+    dpi: int = 300,
+) -> None:
+    """L→R: AT-seen-no-go lh/rh medial, then dAT-seen lh lateral."""
+    save_file.parent.mkdir(parents=True, exist_ok=True)
+    panels, specs, panel_dpi = _nogo_medial_dat_lh_panels(
+        nifti_nogo,
+        nifti_dat,
+        cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
+        subjects_dir=subjects_dir,
+        dpi=dpi,
+    )
+    grid = _compose_panel_row(panels, gap_x=10)
     _savefig_rgb_grid(
         grid,
         str(save_file),
@@ -236,6 +260,44 @@ def plot_nogo_medial_dat_lh_lateral(
         colorbar_specs=specs,
         colorbar_title_position="top",
         cb_frac=0.08,
+    )
+    plt_close()
+
+
+def plot_nogo_medial_dat_lh_lateral_2x2(
+    nifti_nogo: Path,
+    nifti_dat: Path,
+    save_file: Path,
+    *,
+    cmap,
+    vmin: float,
+    vmax: float,
+    subjects_dir: Path,
+    dpi: int = 300,
+) -> None:
+    """2×2: AT-seen-no-go medials on top; colorbar BL; dAT-seen lh lateral BR."""
+    save_file.parent.mkdir(parents=True, exist_ok=True)
+    panels, specs, panel_dpi = _nogo_medial_dat_lh_panels(
+        nifti_nogo,
+        nifti_dat,
+        cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
+        subjects_dir=subjects_dir,
+        dpi=dpi,
+    )
+    grid, bl_rect = _compose_2x2_corner_empty(
+        panels[0], panels[1], panels[2], gap_x=10, gap_y=28
+    )
+    _savefig_rgb_grid(
+        grid,
+        str(save_file),
+        dpi=panel_dpi,
+        colorbar=True,
+        colorbar_specs=specs,
+        colorbar_title_position="top",
+        cb_frac=0.0,
+        colorbar_pixel_rect=bl_rect,
     )
     plt_close()
 
@@ -322,6 +384,21 @@ def main() -> int:
         "(L→R: AT-seen-no-go lh/rh medial, dAT-seen lh lateral)"
     )
     plot_nogo_medial_dat_lh_lateral(
+        paths["AT-seen-no-go"],
+        paths["dAT-seen"],
+        dest,
+        cmap=Z_CMAP,
+        vmin=args.vmin,
+        vmax=args.vmax,
+        subjects_dir=subjects_dir,
+    )
+
+    dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral_2x2.png"
+    print(
+        f">> {dest.name}  "
+        "(2×2: AT-seen-no-go medials top; colorbar BL; dAT-seen lh lateral BR)"
+    )
+    plot_nogo_medial_dat_lh_lateral_2x2(
         paths["AT-seen-no-go"],
         paths["dAT-seen"],
         dest,

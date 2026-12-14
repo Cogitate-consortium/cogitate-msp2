@@ -396,6 +396,77 @@ def _compose_panel_row(panels, gap_x=8, bg=(255, 255, 255, 255), outer_pad=2):
     return row
 
 
+def _compose_2x2_corner_empty(
+    top_left,
+    top_right,
+    bottom_right,
+    gap_x=10,
+    gap_y=28,
+    bg=(255, 255, 255, 255),
+    outer_pad=2,
+):
+    """2×2 grid with blank bottom-left cell (for an overlaid colorbar).
+
+    Returns ``(rgba, bl_rect)`` with ``bl_rect=(x0, y0, w, h)`` in image
+    coordinates (origin at top-left of the composed array).
+    """
+    col0_w = max(int(top_left.shape[1]), 1)
+    col1_w = max(int(top_right.shape[1]), int(bottom_right.shape[1]))
+    row0_h = max(int(top_left.shape[0]), int(top_right.shape[0]))
+    row1_h = int(bottom_right.shape[0])
+    bottom_left = np.full((row1_h, col0_w, 4), bg, dtype=np.uint8)
+
+    def _pad_to(img, h, w, valign="center"):
+        out = np.full((h, w, 4), bg, dtype=np.uint8)
+        if valign == "top":
+            y0 = 0
+        elif valign == "bottom":
+            y0 = h - img.shape[0]
+        else:
+            y0 = (h - img.shape[0]) // 2
+        x0 = (w - img.shape[1]) // 2
+        src = img
+        if src.shape[2] == 4:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1]] = src
+        else:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], :3] = src
+        out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], 3] = 255
+        return out
+
+    def _pad_w(img, width):
+        if img.shape[1] == width:
+            return img, 0
+        out = np.full((img.shape[0], width, 4), bg, dtype=np.uint8)
+        x0 = (width - img.shape[1]) // 2
+        out[:, x0 : x0 + img.shape[1]] = img
+        return out, x0
+
+    tl = _pad_to(top_left, row0_h, col0_w, valign="bottom")
+    tr = _pad_to(top_right, row0_h, col1_w, valign="bottom")
+    bl = _pad_to(bottom_left, row1_h, col0_w, valign="top")
+    br = _pad_to(bottom_right, row1_h, col1_w, valign="top")
+    top = np.concatenate(
+        [tl, np.full((row0_h, gap_x, 4), bg, dtype=np.uint8), tr], axis=1
+    )
+    bot = np.concatenate(
+        [bl, np.full((row1_h, gap_x, 4), bg, dtype=np.uint8), br], axis=1
+    )
+    top = _crop_rgba(top, pad=outer_pad, top=True, bottom=False, left=False, right=False)
+    bot = _crop_rgba(bot, pad=outer_pad, top=False, bottom=True, left=False, right=False)
+    if top.shape[1] != bot.shape[1]:
+        w = max(top.shape[1], bot.shape[1])
+        top, _ = _pad_w(top, w)
+        bot, bot_x0 = _pad_w(bot, w)
+    else:
+        bot_x0 = 0
+        w = top.shape[1]
+    hgap = np.full((gap_y, w, 4), bg, dtype=np.uint8)
+    stacked = np.concatenate([top, hgap, bot], axis=0)
+    stacked[:, :, 3] = 255
+    bl_rect = (bot_x0, top.shape[0] + gap_y, col0_w, bot.shape[0])
+    return stacked, bl_rect
+
+
 def _savefig_rgb_grid(
     grid_rgb,
     save_file,
@@ -406,15 +477,22 @@ def _savefig_rgb_grid(
     colorbar_title_position="top",
     cb_frac=0.10,
     edge_pad=100,
+    colorbar_pixel_rect=None,
 ):
-    """Save an opaque RGB panel grid at 1:1 pixels, optional right-side colorbar(s).
+    """Save an opaque RGB panel grid at 1:1 pixels.
+
+    Colorbar placement:
+      - default: vertical strip on the right (``cb_frac`` of figure width)
+      - ``colorbar_pixel_rect=(x0, y0, w, h)``: place inside that image rectangle
+        (origin at top-left of ``grid_rgb``); no side strip is added.
 
     ``edge_pad`` is white margin in pixels around the whole figure (not per panel).
     """
     grid_rgb = np.ascontiguousarray(grid_rgb[:, :, :3])
     gh, gw = grid_rgb.shape[:2]
     use_cb = bool(colorbar and colorbar_specs)
-    frac = cb_frac if use_cb else 0.0
+    corner_cb = colorbar_pixel_rect is not None and use_cb
+    frac = 0.0 if corner_cb else (cb_frac if use_cb else 0.0)
     fig_dpi = float(dpi)
     pad = max(0, int(edge_pad))
     inner_w = gw / max(1e-6, 1.0 - frac)
@@ -438,34 +516,51 @@ def _savefig_rgb_grid(
     ax.set_ylim(gh - 0.5, -0.5)
 
     if use_cb:
-        n_cb = len(colorbar_specs)
-        strip_left = brain_left + brain_width
-        strip_width = (inner_w - gw) / total_w
-        cb_left = strip_left + 0.20 * strip_width
-        cb_width = max(1e-3, 0.40 * strip_width)
-        y0 = brain_bottom
-        yspan = brain_height
-
-        def _vrect(y_lo_frac, y_hi_frac):
-            return [
-                cb_left,
-                y0 + y_lo_frac * yspan,
-                cb_width,
-                (y_hi_frac - y_lo_frac) * yspan,
-            ]
-
-        if n_cb == 1:
-            cax_rects = [_vrect(0.20, 0.80)]
-        elif n_cb == 2:
-            cax_rects = [_vrect(0.52, 0.87), _vrect(0.10, 0.45)]
-        else:
+        if corner_cb:
+            x0, y0, rw, rh = [float(v) for v in colorbar_pixel_rect]
+            # Inset a vertical colorbar within the blank cell.
+            cell_left = brain_left + (x0 / gw) * brain_width
+            cell_bottom = brain_bottom + ((gh - (y0 + rh)) / gh) * brain_height
+            cell_width = (rw / gw) * brain_width
+            cell_height = (rh / gh) * brain_height
+            cb_w = max(1e-3, 0.12 * cell_width)
             cax_rects = [
-                _vrect(
-                    0.08 + i * (0.84 / n_cb),
-                    0.08 + (i + 1) * (0.84 / n_cb) - 0.02,
-                )
-                for i in range(n_cb)
+                [
+                    cell_left + 0.44 * cell_width,
+                    cell_bottom + 0.18 * cell_height,
+                    cb_w,
+                    0.64 * cell_height,
+                ]
             ]
+        else:
+            n_cb = len(colorbar_specs)
+            strip_left = brain_left + brain_width
+            strip_width = (inner_w - gw) / total_w
+            cb_left = strip_left + 0.20 * strip_width
+            cb_width = max(1e-3, 0.40 * strip_width)
+            y0 = brain_bottom
+            yspan = brain_height
+
+            def _vrect(y_lo_frac, y_hi_frac):
+                return [
+                    cb_left,
+                    y0 + y_lo_frac * yspan,
+                    cb_width,
+                    (y_hi_frac - y_lo_frac) * yspan,
+                ]
+
+            if n_cb == 1:
+                cax_rects = [_vrect(0.20, 0.80)]
+            elif n_cb == 2:
+                cax_rects = [_vrect(0.52, 0.87), _vrect(0.10, 0.45)]
+            else:
+                cax_rects = [
+                    _vrect(
+                        0.08 + i * (0.84 / n_cb),
+                        0.08 + (i + 1) * (0.84 / n_cb) - 0.02,
+                    )
+                    for i in range(n_cb)
+                ]
         for spec, cax_rect in zip(colorbar_specs, cax_rects):
             _add_plot_colorbar(
                 fig,
