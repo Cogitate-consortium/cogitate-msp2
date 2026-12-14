@@ -33,7 +33,6 @@ from demo_paths import BIDS_ROOT as _DP_BIDS  # noqa: E402
 from surface_plot import plot_brain  # noqa: E402
 
 BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(_DP_BIDS)))
-REPO_DERIV = Path(os.environ.get("DEST", str(CODE_ROOT / "derivatives")))
 
 CONDITIONS = ("dAT-seen", "AT-seen-no-go")
 TASK_FOR = {"dAT-seen": "VG", "AT-seen-no-go": "Replay", "AT-seen-go": "Replay"}
@@ -164,7 +163,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--out-dir",
         default="",
-        help="figure directory (default: <repo>/derivatives/figures/gppi_positive_clusters)",
+        help="figure directory (default: $BIDS_ROOT/derivatives/gppi/figures/gppi_positive_clusters)",
     )
     p.add_argument(
         "--subjects-dir",
@@ -194,7 +193,7 @@ def main() -> int:
     out_dir = (
         Path(args.out_dir)
         if args.out_dir
-        else REPO_DERIV / "figures" / "gppi_positive_clusters"
+        else BIDS_ROOT / "derivatives" / "gppi" / "figures" / "gppi_positive_clusters"
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
