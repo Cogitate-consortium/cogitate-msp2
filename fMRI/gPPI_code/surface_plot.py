@@ -186,7 +186,8 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     fcolor[:, 0] *= intensity
     fcolor[:, 1] *= intensity
     fcolor[:, 2] *= intensity
-    fcolor[:, 3] *= brain_alpha
+    # Keep RGB opaque unless an intentional brain_alpha < 1 is requested.
+    fcolor[:, 3] = 1.0 if brain_alpha >= 1.0 else float(brain_alpha)
     v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
     v /= v[:, 3].reshape(-1, 1)
     v = v[faces]
@@ -218,58 +219,100 @@ def _draw_mesh_view(
     return ax
 
 
-def _crop_rgba(rgba, pad=4, alpha_thr=8, white_thr=250):
-    """Tight-crop an RGBA image to non-empty (non-transparent / non-white) content."""
+def _content_mask(rgba, alpha_thr=8, white_thr=250):
+    """Boolean mask of non-empty (non-transparent / non-white) pixels."""
+    rgba = np.asarray(rgba)
+    alpha = rgba[:, :, 3] if rgba.shape[2] == 4 else np.full(rgba.shape[:2], 255)
+    rgb = rgba[:, :, :3]
+    return (alpha > alpha_thr) & np.any(rgb < white_thr, axis=2)
+
+
+def _crop_rgba(
+    rgba,
+    pad=4,
+    alpha_thr=8,
+    white_thr=250,
+    *,
+    top=True,
+    bottom=True,
+    left=True,
+    right=True,
+):
+    """Tight-crop an RGBA image; sides can be enabled independently."""
     rgba = np.asarray(rgba)
     if rgba.ndim != 3 or rgba.shape[2] < 3:
         return rgba
-    alpha = rgba[:, :, 3] if rgba.shape[2] == 4 else np.full(rgba.shape[:2], 255)
-    rgb = rgba[:, :, :3]
-    content = (alpha > alpha_thr) & np.any(rgb < white_thr, axis=2)
+    content = _content_mask(rgba, alpha_thr=alpha_thr, white_thr=white_thr)
     if not np.any(content):
         return rgba
     rows = np.any(content, axis=1)
     cols = np.any(content, axis=0)
     r0, r1 = np.flatnonzero(rows)[[0, -1]]
     c0, c1 = np.flatnonzero(cols)[[0, -1]]
-    r0 = max(0, r0 - pad)
-    c0 = max(0, c0 - pad)
-    r1 = min(rgba.shape[0] - 1, r1 + pad)
-    c1 = min(rgba.shape[1] - 1, c1 + pad)
+    if top:
+        r0 = max(0, r0 - pad)
+    else:
+        r0 = 0
+    if bottom:
+        r1 = min(rgba.shape[0] - 1, r1 + pad)
+    else:
+        r1 = rgba.shape[0] - 1
+    if left:
+        c0 = max(0, c0 - pad)
+    else:
+        c0 = 0
+    if right:
+        c1 = min(rgba.shape[1] - 1, c1 + pad)
+    else:
+        c1 = rgba.shape[1] - 1
     return rgba[r0 : r1 + 1, c0 : c1 + 1]
 
 
 def _render_mesh_panel_rgba(
     vertices, faces, face_colors, view, brain_alpha=1, dpi=200, panel_size=4.0
 ):
-    """Render one mesh view to a tightly cropped RGBA uint8 array."""
-    fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi)
-    fig.patch.set_alpha(0.0)
+    """Render one mesh view to a tightly cropped RGBA uint8 array.
+
+    Drawn on opaque white so antialiasing does not leave translucent pixels.
+    """
+    fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi, facecolor="white")
+    fig.patch.set_alpha(1.0)
     ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
     ax.set_xlim(-1, 1)
     ax.set_ylim(-0.55, 0.55)
-    ax.set_facecolor("none")
-    ax.patch.set_alpha(0.0)
+    ax.set_facecolor("white")
+    ax.patch.set_alpha(1.0)
     t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
+    # Fully opaque faces; AA blends against white, not against empty alpha.
+    c = np.asarray(c, dtype=np.float64).copy()
+    c[:, 3] = 1.0
     collection = PolyCollection(
         t, closed=True, antialiased=True, facecolor=c, edgecolor=c, linewidth=0
     )
     ax.add_collection(collection)
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba()).copy()
+    rgba[:, :, 3] = 255
     plt.close(fig)
     return _crop_rgba(rgba)
 
 
-def _compose_panel_grid(panels, gap=6, bg=(255, 255, 255, 255)):
-    """Compose a 2×2 list-of-lists of RGBA panels with a small pixel gap."""
+def _compose_panel_grid(
+    panels, gap_x=4, gap_y=28, bg=(255, 255, 255, 255), outer_pad=2
+):
+    """Compose a 2×2 RGBA grid; trim white from outer top/bottom only."""
     assert len(panels) == 2 and all(len(row) == 2 for row in panels)
     row_h = [max(panels[r][0].shape[0], panels[r][1].shape[0]) for r in range(2)]
     col_w = [max(panels[0][c].shape[1], panels[1][c].shape[1]) for c in range(2)]
 
-    def _pad_to(img, h, w):
+    def _pad_to(img, h, w, valign="center"):
         out = np.full((h, w, 4), bg, dtype=np.uint8)
-        y0 = (h - img.shape[0]) // 2
+        if valign == "top":
+            y0 = 0
+        elif valign == "bottom":
+            y0 = h - img.shape[0]
+        else:
+            y0 = (h - img.shape[0]) // 2
         x0 = (w - img.shape[1]) // 2
         # Alpha-composite so transparent crop padding does not punch holes.
         src = img.astype(np.float32)
@@ -282,15 +325,37 @@ def _compose_panel_grid(panels, gap=6, bg=(255, 255, 255, 255)):
         )
         return out
 
-    cells = [
-        [_pad_to(panels[r][c], row_h[r], col_w[c]) for c in range(2)]
-        for r in range(2)
+    # Top row: bottom-align so leftover height is above brains (then cropped off).
+    # Bottom row: top-align so leftover height is below brains (then cropped off).
+    top_cells = [
+        _pad_to(panels[0][c], row_h[0], col_w[c], valign="bottom") for c in range(2)
     ]
-    vgap0 = np.full((row_h[0], gap, 4), bg, dtype=np.uint8)
-    vgap1 = np.full((row_h[1], gap, 4), bg, dtype=np.uint8)
-    top = np.concatenate([cells[0][0], vgap0, cells[0][1]], axis=1)
-    bot = np.concatenate([cells[1][0], vgap1, cells[1][1]], axis=1)
-    hgap = np.full((gap, top.shape[1], 4), bg, dtype=np.uint8)
+    bot_cells = [
+        _pad_to(panels[1][c], row_h[1], col_w[c], valign="top") for c in range(2)
+    ]
+    vgap0 = np.full((row_h[0], gap_x, 4), bg, dtype=np.uint8)
+    vgap1 = np.full((row_h[1], gap_x, 4), bg, dtype=np.uint8)
+    top = np.concatenate([top_cells[0], vgap0, top_cells[1]], axis=1)
+    bot = np.concatenate([bot_cells[0], vgap1, bot_cells[1]], axis=1)
+    # Drop white above the lateral brains and below the medial brains.
+    top = _crop_rgba(top, pad=outer_pad, top=True, bottom=False, left=False, right=False)
+    bot = _crop_rgba(bot, pad=outer_pad, top=False, bottom=True, left=False, right=False)
+    hgap = np.full((gap_y, top.shape[1], 4), bg, dtype=np.uint8)
+    # Rows may differ in width after independent crops; pad the narrower to match.
+    if top.shape[1] != bot.shape[1]:
+        w = max(top.shape[1], bot.shape[1])
+
+        def _pad_w(img, w):
+            if img.shape[1] == w:
+                return img
+            out = np.full((img.shape[0], w, 4), bg, dtype=np.uint8)
+            x0 = (w - img.shape[1]) // 2
+            out[:, x0 : x0 + img.shape[1]] = img
+            return out
+
+        top = _pad_w(top, w)
+        bot = _pad_w(bot, w)
+        hgap = np.full((gap_y, w, 4), bg, dtype=np.uint8)
     return np.concatenate([top, hgap, bot], axis=0)
 
 
@@ -469,14 +534,15 @@ def plot_brain(
             )
         grid = _compose_panel_grid(
             [[cropped[0], cropped[1]], [cropped[2], cropped[3]]],
-            gap=4,
+            gap_x=4,
+            gap_y=28,
         )
 
         if figsize == (8, 6):
             figsize = (10, 8)
         fig = plt.figure(figsize=figsize, facecolor="white")
-        # Leave a strip on the right for colorbar(s).
-        ax = fig.add_axes([0.02, 0.02, 0.84, 0.96])
+        # Leave a strip on the right for colorbar(s); flush top/bottom to cropped grid.
+        ax = fig.add_axes([0.02, 0.01, 0.84, 0.98])
         ax.imshow(grid)
         ax.set_axis_off()
         ax.set_aspect("equal")
