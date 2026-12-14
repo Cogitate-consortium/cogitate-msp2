@@ -122,6 +122,128 @@ def _as_cmap(cmap, start=0.0, end=1.0, n=128):
     return ListedColormap(base(np.linspace(start, end, n)))
 
 
+VIEW_STRINGS = {
+    "lh": {
+        "lateral": (-90, 0, 0),
+        "medial": (90, 0, 0),
+        "rostral": (0, 0, 0),
+        "caudal": (180, 0, 0),
+        "dorsal": (180, 0, 90),
+        "ventral": (0, 0, 90),
+    },
+    "rh": {
+        "lateral": (90, 0, 0),
+        "medial": (-90, 0, 0),
+        "rostral": (0, 0, 0),
+        "caudal": (180, 0, 0),
+        "dorsal": (180, 0, 90),
+        "ventral": (0, 0, 90),
+    },
+}
+
+
+def _draw_mesh_view(fig, rect, vertices, faces, face_colors, view, brain_alpha=1):
+    """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
+    mvp = (
+        perspective(25, 1, 1, 100)
+        @ translate(0, 0, -3 - (view[2] > 0) * 1)
+        @ xrotate(-90)
+        @ zrotate(180)
+        @ zrotate(view[0])
+        @ yrotate(view[1])
+        @ xrotate(view[2])
+    )
+    light = np.array([0, 0, 1, 1]) @ zrotate(view[0]) @ yrotate(view[1]) @ xrotate(
+        view[2]
+    )
+    intensity = shading_intensity(vertices, faces, light=light[:3], shading=0.7)
+    fcolor = face_colors.copy()
+    fcolor[:, 0] *= intensity
+    fcolor[:, 1] *= intensity
+    fcolor[:, 2] *= intensity
+    v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
+    v /= v[:, 3].reshape(-1, 1)
+    v = v[faces]
+    t = v[:, :, :2]
+    z = -v[:, :, 2].mean(axis=1)
+    zorder = np.argsort(z)
+    t, c = t[zorder, :], fcolor[zorder, :]
+    ax = fig.add_axes(
+        rect,
+        xlim=[-1, +1],
+        ylim=[-0.6, +0.6],
+        frameon=False,
+        aspect=1,
+        xticks=[],
+        yticks=[],
+        label="mesh",
+    )
+    collection = PolyCollection(
+        t, closed=True, antialiased=False, facecolor=c, edgecolor=c, linewidth=0
+    )
+    collection.set_alpha(brain_alpha)
+    ax.add_collection(collection)
+    return ax
+
+
+def _add_plot_colorbar(
+    fig,
+    *,
+    cmap,
+    vmin,
+    vmax,
+    face_colors,
+    discrete_colorbar,
+    discrete_bounds,
+    discrete_ticks,
+    colorbar_title,
+    colorbar_title_position,
+    cax_rect=None,
+):
+    our_cmap = cmap if isinstance(cmap, colors.Colormap) else plt.get_cmap(cmap)
+    if cax_rect is None:
+        cax_rect = [0.92, 0.35, 0.02, 0.3]
+    cax = fig.add_axes(cax_rect)
+    if discrete_colorbar and discrete_bounds is not None:
+        norm = BoundaryNorm(discrete_bounds, our_cmap.N)
+        ticks = discrete_ticks if discrete_ticks is not None else [1, 2, 3]
+        proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
+        proxy_mappable.set_array([])
+        cb = fig.colorbar(
+            proxy_mappable,
+            cax=cax,
+            ticks=ticks,
+            drawedges=False,
+            orientation="vertical",
+        )
+        cb.ax.tick_params(size=0, labelsize=8)
+        cb.ax.set_yticklabels([str(int(t)) for t in ticks])
+    else:
+        norm = Normalize(vmin=vmin, vmax=vmax)
+        bounds = np.linspace(vmin, vmax, max(our_cmap.N, 2))
+        ticks = [vmin, vmax]
+        proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
+        proxy_mappable.set_array(face_colors)
+        cb = fig.colorbar(
+            proxy_mappable,
+            cax=cax,
+            boundaries=bounds,
+            ticks=ticks,
+            drawedges=False,
+            orientation="vertical",
+        )
+        cb.ax.tick_params(size=0, labelsize=8)
+        cb.ax.set_yticklabels([f"{t:.2f}" for t in ticks])
+    if colorbar_title_position == "top":
+        cb.ax.set_title(colorbar_title, fontsize=10)
+    elif colorbar_title_position == "right":
+        cb.ax.set_ylabel(colorbar_title, fontsize=10, rotation=270)
+    elif colorbar_title_position == "left":
+        cb.ax.set_ylabel(colorbar_title, fontsize=10)
+        cb.ax.yaxis.set_label_position("left")
+    return cb
+
+
 def plot_brain(
     subject="fsaverage",
     subjects_dir=None,
@@ -157,9 +279,12 @@ def plot_brain(
     figsize=(8, 6),
     save_file=None,
     dpi=300,
+    return_mesh=False,
 ):
     """Plot an inflated (or other) FreeSurfer surface with optional volume overlay.
 
+    hemi
+        ``lh``, ``rh``, or ``both`` (2×2: columns lh|rh, rows lateral|medial).
     overlays
         Sequence of NIfTI paths; only the first is used (volume → pial → inflated).
     overlay_threshold
@@ -168,7 +293,85 @@ def plot_brain(
         How vertex values become face values: ``mean`` (continuous), ``max``,
         or ``categorical`` for integer labels 1/2/3 where 3 means both 1 and 2
         (recomputes face labels from vertex presence so clusters are not diluted).
+    return_mesh
+        If True, skip drawing and return mesh dict (used for hemi='both').
     """
+    if hemi == "both":
+        if return_mesh:
+            raise ValueError("return_mesh is not supported with hemi='both'")
+        common = dict(
+            subject=subject,
+            subjects_dir=subjects_dir,
+            surface=surface,
+            sulc_map=sulc_map,
+            parc=parc,
+            roi_map=roi_map,
+            roi_map_edge_color=roi_map_edge_color,
+            roi_map_transparency=roi_map_transparency,
+            cmap=cmap,
+            colorbar=False,
+            colorbar_title=colorbar_title,
+            colorbar_title_position=colorbar_title_position,
+            cmap_start=cmap_start,
+            cmap_end=cmap_end,
+            vmin=vmin,
+            vmax=vmax,
+            overlay_method=overlay_method,
+            overlays=overlays,
+            overlay_threshold=overlay_threshold,
+            overlay_interpolation=overlay_interpolation,
+            overlay_agg=overlay_agg,
+            outline_overlay=outline_overlay,
+            electrode_activations=electrode_activations,
+            vertex_distance=vertex_distance,
+            vertex_scaling=vertex_scaling,
+            scanner2tkr=scanner2tkr,
+            brain_cmap=brain_cmap,
+            brain_color_scale=brain_color_scale,
+            brain_alpha=brain_alpha,
+            return_mesh=True,
+        )
+        mesh_lh = plot_brain(hemi="lh", **common)
+        mesh_rh = plot_brain(hemi="rh", **common)
+        if figsize == (8, 6):
+            figsize = (10, 10)
+        fig = plt.figure(figsize=figsize)
+        # columns: lh | rh ; rows: lateral (top) | medial (bottom)
+        panels = (
+            ("lh", "lateral", [0.02, 0.52, 0.44, 0.44]),
+            ("rh", "lateral", [0.48, 0.52, 0.44, 0.44]),
+            ("lh", "medial", [0.02, 0.04, 0.44, 0.44]),
+            ("rh", "medial", [0.48, 0.04, 0.44, 0.44]),
+        )
+        meshes = {"lh": mesh_lh, "rh": mesh_rh}
+        for h, vname, rect in panels:
+            m = meshes[h]
+            view = VIEW_STRINGS[h][vname]
+            _draw_mesh_view(
+                fig, rect, m["vertices"], m["faces"], m["face_colors"], view, brain_alpha
+            )
+        if colorbar and mesh_lh["vmin"] is not None and mesh_lh["vmax"] is not None:
+            _add_plot_colorbar(
+                fig,
+                cmap=mesh_lh["cmap"],
+                vmin=mesh_lh["vmin"],
+                vmax=mesh_lh["vmax"],
+                face_colors=mesh_lh["face_colors"],
+                discrete_colorbar=mesh_lh["discrete_colorbar"],
+                discrete_bounds=mesh_lh["discrete_bounds"],
+                discrete_ticks=mesh_lh["discrete_ticks"],
+                colorbar_title=colorbar_title,
+                colorbar_title_position=colorbar_title_position,
+                cax_rect=[0.93, 0.35, 0.02, 0.3],
+            )
+        if save_file is not None:
+            plt.savefig(save_file, dpi=dpi)
+            filename, _ = os.path.splitext(save_file)
+            for axx in [ax for ax in fig.axes if ax.get_label() == "mesh"]:
+                axx.collections[0].set_rasterized(True)
+            plt.savefig(filename + ".svg", transparent=True, dpi=dpi)
+        return fig
+
     if views is None:
         views = ["lateral", "medial"]
     assert type(figsize) is tuple and len(figsize) == 2, "figsize must be tuple of length 2"
@@ -196,28 +399,10 @@ def plot_brain(
         assert os.path.exists(parc), "could not locate parcellation file at %s" % parc
         annot_vert, annot_tbl, annot_anatomy = _read_annot(parc)
 
-    view_strings = {
-        "lh": {
-            "lateral": (-90, 0, 0),
-            "medial": (90, 0, 0),
-            "rostral": (0, 0, 0),
-            "caudal": (180, 0, 0),
-            "dorsal": (180, 0, 90),
-            "ventral": (0, 0, 90),
-        },
-        "rh": {
-            "lateral": (90, 0, 0),
-            "medial": (-90, 0, 0),
-            "rostral": (0, 0, 0),
-            "caudal": (180, 0, 0),
-            "dorsal": (180, 0, 90),
-            "ventral": (0, 0, 90),
-        },
-    }
     parsed_views = []
     for vv in views:
         if type(vv) == str:
-            parsed_views.append(view_strings[hemi][vv])
+            parsed_views.append(VIEW_STRINGS[hemi][vv])
         else:
             parsed_views.append(vv + (0,))
     views = parsed_views
@@ -448,90 +633,47 @@ def plot_brain(
             else:
                 face_colors[idx_] = cmap_obj(norm(np.max(vert_indices[idx])))
 
+    if return_mesh:
+        return {
+            "vertices": vertices,
+            "faces": faces,
+            "face_colors": face_colors,
+            "vmin": vmin,
+            "vmax": vmax,
+            "cmap": cmap,
+            "discrete_colorbar": discrete_colorbar,
+            "discrete_bounds": discrete_bounds,
+            "discrete_ticks": discrete_ticks,
+        }
+
     fig = plt.figure(figsize=figsize)
     axwidth = 1 / len(views)
     for i, view in enumerate(views):
-        mvp = (
-            perspective(25, 1, 1, 100)
-            @ translate(0, 0, -3 - (view[2] > 0) * 1)
-            @ xrotate(-90)
-            @ zrotate(180)
-            @ zrotate(view[0])
-            @ yrotate(view[1])
-            @ xrotate(view[2])
-        )
-        light = np.array([0, 0, 1, 1]) @ zrotate(view[0]) @ yrotate(view[1]) @ xrotate(
-            view[2]
-        )
-        intensity = shading_intensity(vertices, faces, light=light[:3], shading=0.7)
-        fcolor = face_colors.copy()
-        fcolor[:, 0] *= intensity
-        fcolor[:, 1] *= intensity
-        fcolor[:, 2] *= intensity
-        v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
-        v /= v[:, 3].reshape(-1, 1)
-        v = v[faces]
-        t = v[:, :, :2]
-        z = -v[:, :, 2].mean(axis=1)
-        zorder = np.argsort(z)
-        t, c = t[zorder, :], fcolor[zorder, :]
-        ax = fig.add_axes(
+        _draw_mesh_view(
+            fig,
             ((i) * axwidth, 0, axwidth, 1),
-            xlim=[-1, +1],
-            ylim=[-0.6, +0.6],
-            frameon=False,
-            aspect=1,
-            xticks=[],
-            yticks=[],
-            label="mesh",
+            vertices,
+            faces,
+            face_colors,
+            view,
+            brain_alpha,
         )
-        collection = PolyCollection(
-            t, closed=True, antialiased=False, facecolor=c, edgecolor=c, linewidth=0
-        )
-        collection.set_alpha(brain_alpha)
-        ax.add_collection(collection)
     plt.subplots_adjust(wspace=0)
 
     if colorbar and vmin is not None and vmax is not None:
-        our_cmap = cmap if isinstance(cmap, colors.Colormap) else plt.get_cmap(cmap)
-        cax = plt.axes([0.48, 0.5, 0.04, 0.2])
-        if discrete_colorbar and discrete_bounds is not None:
-            norm = BoundaryNorm(discrete_bounds, our_cmap.N)
-            ticks = discrete_ticks if discrete_ticks is not None else [1, 2, 3]
-            proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
-            proxy_mappable.set_array([])
-            cb = plt.colorbar(
-                proxy_mappable,
-                cax=cax,
-                ticks=ticks,
-                drawedges=False,
-                orientation="vertical",
-            )
-            cb.ax.tick_params(size=0, labelsize=8)
-            cb.ax.set_yticklabels([str(int(t)) for t in ticks])
-        else:
-            norm = Normalize(vmin=vmin, vmax=vmax)
-            bounds = np.linspace(vmin, vmax, max(our_cmap.N, 2))
-            ticks = [vmin, vmax]
-            proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
-            proxy_mappable.set_array(face_colors)
-            cb = plt.colorbar(
-                proxy_mappable,
-                cax=cax,
-                boundaries=bounds,
-                ticks=ticks,
-                drawedges=False,
-                orientation="vertical",
-            )
-            cb.ax.tick_params(size=0, labelsize=8)
-            cb.ax.set_yticklabels([f"{t:.2f}" for t in ticks])
-        if colorbar_title_position == "top":
-            cb.ax.set_title(colorbar_title, fontsize=10)
-        elif colorbar_title_position == "right":
-            cb.ax.set_ylabel(colorbar_title, fontsize=10, rotation=270)
-        elif colorbar_title_position == "left":
-            cb.ax.set_ylabel(colorbar_title, fontsize=10)
-            cb.ax.yaxis.set_label_position("left")
+        _add_plot_colorbar(
+            fig,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            face_colors=face_colors,
+            discrete_colorbar=discrete_colorbar,
+            discrete_bounds=discrete_bounds,
+            discrete_ticks=discrete_ticks,
+            colorbar_title=colorbar_title,
+            colorbar_title_position=colorbar_title_position,
+            cax_rect=[0.48, 0.5, 0.04, 0.2],
+        )
 
     if save_file is not None:
         plt.savefig(save_file, dpi=dpi)

@@ -85,9 +85,8 @@ def map_has_clusters(path: Path) -> tuple[bool, float]:
     return True, float(np.max(finite))
 
 
-def plot_hemi(
+def plot_map(
     nifti: Path,
-    hemi: str,
     save_file: Path,
     *,
     cmap,
@@ -100,15 +99,15 @@ def plot_hemi(
     overlay_interpolation: str = "linear",
     overlay_agg: str = "mean",
 ) -> None:
+    """One figure: lh|rh columns, lateral (top) / medial (bottom)."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
     plot_brain(
         subject="fsaverage",
         subjects_dir=str(subjects_dir),
         surface="inflated",
-        hemi=hemi,
+        hemi="both",
         sulc_map="curv",
         parc=None,
-        views=["lateral", "medial"],
         cmap=cmap,
         cmap_start=0.15,
         cmap_end=1.0,
@@ -122,7 +121,7 @@ def plot_hemi(
         colorbar=colorbar,
         colorbar_title=colorbar_title,
         scanner2tkr=(0, 0, 0),
-        figsize=(8, 6),
+        figsize=(10, 10),
         save_file=str(save_file),
         dpi=300,
     )
@@ -219,21 +218,19 @@ def main() -> int:
 
     print(f"  z color scale: {args.vmin} – {args.vmax}")
     for cond in CONDITIONS:
-        for hemi in ("lh", "rh"):
-            dest = out_dir / f"{cond}_{seed}_pos_{hemi}.png"
-            print(f">> {dest.name}")
-            plot_hemi(
-                paths[cond],
-                hemi,
-                dest,
-                cmap=Z_CMAP,
-                vmin=args.vmin,
-                vmax=args.vmax,
-                overlay_threshold=0.0,
-                colorbar=True,
-                colorbar_title="z",
-                subjects_dir=subjects_dir,
-            )
+        dest = out_dir / f"{cond}_{seed}_pos.png"
+        print(f">> {dest.name}")
+        plot_map(
+            paths[cond],
+            dest,
+            cmap=Z_CMAP,
+            vmin=args.vmin,
+            vmax=args.vmax,
+            overlay_threshold=0.0,
+            colorbar=True,
+            colorbar_title="z",
+            subjects_dir=subjects_dir,
+        )
 
     combined = write_combined_labels(
         paths["dAT-seen"],
@@ -241,23 +238,21 @@ def main() -> int:
         out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go_labels.nii.gz",
     )
     combined_cmap = [COLOR_DAT, COLOR_NOGO, COLOR_BOTH]
-    for hemi in ("lh", "rh"):
-        dest = out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go_{hemi}.png"
-        print(f">> {dest.name}  (1=dAT-seen 2=AT-seen-no-go 3=overlap)")
-        plot_hemi(
-            combined,
-            hemi,
-            dest,
-            cmap=combined_cmap,
-            vmin=1.0,
-            vmax=3.0,
-            overlay_threshold=0.5,
-            overlay_interpolation="nearest",
-            overlay_agg="categorical",
-            colorbar=True,
-            colorbar_title="1 dAT  2 no-go  3 both",
-            subjects_dir=subjects_dir,
-        )
+    dest = out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go.png"
+    print(f">> {dest.name}  (1=dAT-seen 2=AT-seen-no-go 3=overlap)")
+    plot_map(
+        combined,
+        dest,
+        cmap=combined_cmap,
+        vmin=1.0,
+        vmax=3.0,
+        overlay_threshold=0.5,
+        overlay_interpolation="nearest",
+        overlay_agg="categorical",
+        colorbar=True,
+        colorbar_title="1 dAT  2 no-go  3 both",
+        subjects_dir=subjects_dir,
+    )
 
     print(f">> wrote figures under {out_dir}")
     return 0
