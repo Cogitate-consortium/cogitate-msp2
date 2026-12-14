@@ -45,9 +45,6 @@ CONDITIONS = ("dAT-seen", "AT-seen-no-go")
 TASK_FOR = {"dAT-seen": "VG", "AT-seen-no-go": "Replay", "AT-seen-go": "Replay"}
 DEFAULT_SEED = "FFA"
 
-# VG purple / Replay orange (same pairing as decoding surface plots)
-COLOR_DAT = "#8B2BE2"
-COLOR_NOGO = "#D55E00"
 Z_CMAP = "Reds"
 
 GFEAT_GLOB = (
@@ -125,49 +122,6 @@ def plot_map(
         outline_overlay=False,
         colorbar=colorbar,
         colorbar_title=colorbar_title,
-        scanner2tkr=(0, 0, 0),
-        figsize=(10, 8),
-        save_file=str(save_file),
-        dpi=300,
-    )
-    plt_close()
-
-
-def plot_dual_map(
-    nifti_a: Path,
-    nifti_b: Path,
-    save_file: Path,
-    *,
-    cmap_a,
-    cmap_b,
-    title_a: str,
-    title_b: str,
-    vmin: float,
-    vmax: float,
-    subjects_dir: Path,
-) -> None:
-    """Both conditions on one surface; one continuous colorbar per condition."""
-    save_file.parent.mkdir(parents=True, exist_ok=True)
-    plot_brain(
-        subject="fsaverage",
-        subjects_dir=str(subjects_dir),
-        surface="inflated",
-        hemi="both",
-        sulc_map="curv",
-        parc=None,
-        cmap=cmap_a,
-        cmap_start=0.15,
-        cmap_end=1.0,
-        vmin=vmin,
-        vmax=vmax,
-        overlays=[str(nifti_a), str(nifti_b)],
-        overlay_cmaps=[cmap_a, cmap_b],
-        colorbar_titles=[title_a, title_b],
-        overlay_threshold=0.0,
-        overlay_interpolation="linear",
-        overlay_agg="max",
-        outline_overlay=False,
-        colorbar=True,
         scanner2tkr=(0, 0, 0),
         figsize=(10, 8),
         save_file=str(save_file),
@@ -361,21 +315,6 @@ def main() -> int:
             colorbar_title="z",
             subjects_dir=subjects_dir,
         )
-
-    dest = out_dir / f"{seed}_pos_dAT_and_AT-seen-no-go.png"
-    print(f">> {dest.name}  (purple=dAT-seen, orange=AT-seen-no-go; overlap blended)")
-    plot_dual_map(
-        paths["dAT-seen"],
-        paths["AT-seen-no-go"],
-        dest,
-        cmap_a=COLOR_DAT,
-        cmap_b=COLOR_NOGO,
-        title_a="dAT-seen z",
-        title_b="AT-seen-no-go z",
-        vmin=args.vmin,
-        vmax=args.vmax,
-        subjects_dir=subjects_dir,
-    )
 
     dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral.png"
     print(

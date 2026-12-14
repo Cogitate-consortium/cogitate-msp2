@@ -396,99 +396,96 @@ def _compose_panel_row(panels, gap_x=8, bg=(255, 255, 255, 255), outer_pad=2):
     return row
 
 
-def _compose_2x2_corner_empty(
-    top_left,
-    top_right,
-    bottom_right,
-    gap_x=10,
-    gap_y=28,
-    bg=(255, 255, 255, 255),
-    outer_pad=2,
+def _savefig_rgb_grid(
+    grid_rgb,
+    save_file,
+    *,
+    dpi=300,
+    colorbar=False,
+    colorbar_specs=None,
+    colorbar_title_position="top",
+    cb_frac=0.10,
+    edge_pad=100,
 ):
-    """2×2 grid with bottom-left left blank (for an overlaid colorbar).
+    """Save an opaque RGB panel grid at 1:1 pixels, optional right-side colorbar(s).
 
-    Returns ``(rgba, bl_rect)`` where ``bl_rect=(x0, y0, w, h)`` is the
-    bottom-left cell in image coordinates (origin at top-left).
+    ``edge_pad`` is white margin in pixels around the whole figure (not per panel).
     """
-    col0_w = max(top_left.shape[1], 1)
-    col1_w = max(top_right.shape[1], bottom_right.shape[1])
-    row0_h = max(top_left.shape[0], top_right.shape[0])
-    row1_h = bottom_right.shape[0]
-    bottom_left = np.full((row1_h, col0_w, 4), bg, dtype=np.uint8)
-
-    def _pad_to(img, h, w, valign="center"):
-        out = np.full((h, w, 4), bg, dtype=np.uint8)
-        if valign == "top":
-            y0 = 0
-        elif valign == "bottom":
-            y0 = h - img.shape[0]
-        else:
-            y0 = (h - img.shape[0]) // 2
-        x0 = (w - img.shape[1]) // 2
-        src = img
-        if src.shape[2] == 4:
-            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1]] = src
-        else:
-            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], :3] = src
-        out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], 3] = 255
-        return out
-
-    tl = _pad_to(top_left, row0_h, col0_w, valign="bottom")
-    tr = _pad_to(top_right, row0_h, col1_w, valign="bottom")
-    bl = _pad_to(bottom_left, row1_h, col0_w, valign="top")
-    br = _pad_to(bottom_right, row1_h, col1_w, valign="top")
-    top = np.concatenate(
-        [tl, np.full((row0_h, gap_x, 4), bg, dtype=np.uint8), tr], axis=1
+    grid_rgb = np.ascontiguousarray(grid_rgb[:, :, :3])
+    gh, gw = grid_rgb.shape[:2]
+    use_cb = bool(colorbar and colorbar_specs)
+    frac = cb_frac if use_cb else 0.0
+    fig_dpi = float(dpi)
+    pad = max(0, int(edge_pad))
+    inner_w = gw / max(1e-6, 1.0 - frac)
+    inner_h = float(gh)
+    total_w = inner_w + 2 * pad
+    total_h = inner_h + 2 * pad
+    fig = plt.figure(
+        figsize=(total_w / fig_dpi, total_h / fig_dpi),
+        dpi=fig_dpi,
+        facecolor="white",
     )
-    bot = np.concatenate(
-        [bl, np.full((row1_h, gap_x, 4), bg, dtype=np.uint8), br], axis=1
-    )
-    top_before = top.shape[0]
-    top = _crop_rgba(top, pad=outer_pad, top=True, bottom=False, left=False, right=False)
-    top_crop = top_before - top.shape[0]
-    bot_before = bot.shape[0]
-    bot = _crop_rgba(bot, pad=outer_pad, top=False, bottom=True, left=False, right=False)
-    bot_crop_bottom = bot_before - bot.shape[0]
-    hgap = np.full((gap_y, top.shape[1], 4), bg, dtype=np.uint8)
-    if top.shape[1] != bot.shape[1]:
-        w = max(top.shape[1], bot.shape[1])
+    brain_left = pad / total_w
+    brain_bottom = pad / total_h
+    brain_width = gw / total_w
+    brain_height = gh / total_h
+    ax = fig.add_axes([brain_left, brain_bottom, brain_width, brain_height])
+    ax.imshow(grid_rgb, interpolation="nearest", origin="upper")
+    ax.set_axis_off()
+    ax.set_aspect("equal")
+    ax.set_xlim(-0.5, gw - 0.5)
+    ax.set_ylim(gh - 0.5, -0.5)
 
-        def _pad_w(img, width):
-            if img.shape[1] == width:
-                return img
-            out = np.full((img.shape[0], width, 4), bg, dtype=np.uint8)
-            x0 = (width - img.shape[1]) // 2
-            out[:, x0 : x0 + img.shape[1]] = img
-            return out, x0
+    if use_cb:
+        n_cb = len(colorbar_specs)
+        strip_left = brain_left + brain_width
+        strip_width = (inner_w - gw) / total_w
+        cb_left = strip_left + 0.20 * strip_width
+        cb_width = max(1e-3, 0.40 * strip_width)
+        y0 = brain_bottom
+        yspan = brain_height
 
-        top, _ = _pad_w(top, w) if False else (lambda i, width: (_pad_w(i, width)[0] if False else None))(top, w)
-        # Keep pad_w simple without the broken branch above.
-        def _pad_w_simple(img, width):
-            if img.shape[1] == width:
-                return img, 0
-            out = np.full((img.shape[0], width, 4), bg, dtype=np.uint8)
-            x0 = (width - img.shape[1]) // 2
-            out[:, x0 : x0 + img.shape[1]] = img
-            return out, x0
+        def _vrect(y_lo_frac, y_hi_frac):
+            return [
+                cb_left,
+                y0 + y_lo_frac * yspan,
+                cb_width,
+                (y_hi_frac - y_lo_frac) * yspan,
+            ]
 
-        top, top_x0 = _pad_w_simple(top, w)
-        bot, bot_x0 = _pad_w_simple(bot, w)
-        hgap = np.full((gap_y, w, 4), bg, dtype=np.uint8)
-    else:
-        top_x0 = 0
-        bot_x0 = 0
-        w = top.shape[1]
-    stacked = np.concatenate([top, hgap, bot], axis=0)
-    stacked[:, :, 3] = 255
-    # Bottom-left cell in final image (y from top). Cropping only removed
-    # white above the top row and below the bottom row.
-    bl_x0 = bot_x0
-    bl_y0 = top.shape[0] + gap_y
-    bl_w = col0_w
-    bl_h = bot.shape[0]  # already bottom-cropped; full bot row height
-    # Within bot row the left cell is col0_w wide starting at bot_x0.
-    _ = (top_crop, bot_crop_bottom, top_x0)  # layout bookkeeping
-    return stacked, (bl_x0, bl_y0, bl_w, bl_h)
+        if n_cb == 1:
+            cax_rects = [_vrect(0.20, 0.80)]
+        elif n_cb == 2:
+            cax_rects = [_vrect(0.52, 0.87), _vrect(0.10, 0.45)]
+        else:
+            cax_rects = [
+                _vrect(
+                    0.08 + i * (0.84 / n_cb),
+                    0.08 + (i + 1) * (0.84 / n_cb) - 0.02,
+                )
+                for i in range(n_cb)
+            ]
+        for spec, cax_rect in zip(colorbar_specs, cax_rects):
+            _add_plot_colorbar(
+                fig,
+                cmap=spec["cmap"],
+                vmin=spec["vmin"],
+                vmax=spec["vmax"],
+                face_colors=spec.get("face_colors"),
+                discrete_colorbar=spec.get("discrete_colorbar", False),
+                discrete_bounds=spec.get("discrete_bounds"),
+                discrete_ticks=spec.get("discrete_ticks"),
+                colorbar_title=spec.get("title", ""),
+                colorbar_title_position=colorbar_title_position,
+                cax_rect=cax_rect,
+            )
+
+    if save_file is not None:
+        plt.savefig(save_file, dpi=fig_dpi, facecolor="white")
+        filename, _ = os.path.splitext(save_file)
+        plt.savefig(filename + ".svg", transparent=False, dpi=fig_dpi, facecolor="white")
+    return fig
 
 
 def _add_plot_colorbar(
