@@ -348,6 +348,7 @@ def _draw_mesh_view(
     brain_alpha=1,
     ylim=(-0.6, 0.6),
     outline_edges=None,
+    outline_linewidth=0.55,
 ):
     """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
     t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
@@ -366,7 +367,9 @@ def _draw_mesh_view(
     )
     ax.add_collection(collection)
     _add_outline_lines(
-        ax, _outline_segments_xy(vertices, faces, outline_edges, view)
+        ax,
+        _outline_segments_xy(vertices, faces, outline_edges, view),
+        linewidth=outline_linewidth,
     )
     return ax
 
@@ -429,6 +432,7 @@ def _render_mesh_panel_rgba(
     dpi=300,
     panel_size=4.0,
     outline_edges=None,
+    outline_linewidth=0.55,
 ):
     """Render one mesh view to a tightly cropped opaque RGB/A uint8 array.
 
@@ -454,7 +458,9 @@ def _render_mesh_panel_rgba(
     )
     ax.add_collection(collection)
     _add_outline_lines(
-        ax, _outline_segments_xy(vertices, faces, outline_edges, view)
+        ax,
+        _outline_segments_xy(vertices, faces, outline_edges, view),
+        linewidth=outline_linewidth,
     )
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba()).copy()

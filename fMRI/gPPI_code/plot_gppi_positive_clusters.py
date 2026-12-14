@@ -178,6 +178,7 @@ def _nogo_medial_dat_lh_panels(
     vmax: float,
     subjects_dir: Path,
     dpi: int = 300,
+    outline_linewidth: float = 0.55,
 ) -> tuple[list, list, int]:
     """Render AT-seen-no-go lh/rh medial and dAT-seen lh lateral panels."""
     common_nogo = _mesh_kwargs(
@@ -199,6 +200,7 @@ def _nogo_medial_dat_lh_panels(
             VIEW_STRINGS["lh"]["medial"],
             dpi=panel_dpi,
             outline_edges=mesh_nogo_lh.get("outline_edges"),
+            outline_linewidth=outline_linewidth,
         ),
         _render_mesh_panel_rgba(
             mesh_nogo_rh["vertices"],
@@ -207,6 +209,7 @@ def _nogo_medial_dat_lh_panels(
             VIEW_STRINGS["rh"]["medial"],
             dpi=panel_dpi,
             outline_edges=mesh_nogo_rh.get("outline_edges"),
+            outline_linewidth=outline_linewidth,
         ),
         _render_mesh_panel_rgba(
             mesh_dat_lh["vertices"],
@@ -215,6 +218,7 @@ def _nogo_medial_dat_lh_panels(
             VIEW_STRINGS["lh"]["lateral"],
             dpi=panel_dpi,
             outline_edges=mesh_dat_lh.get("outline_edges"),
+            outline_linewidth=outline_linewidth,
         ),
     ]
     specs = [
@@ -288,6 +292,9 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         vmax=vmax,
         subjects_dir=subjects_dir,
         dpi=dpi,
+        # 2×2 is ~2/3 the width of the 1×3 strip; thinner stroke keeps
+        # on-screen outline weight matched when figures are viewed at similar size.
+        outline_linewidth=0.35,
     )
     grid, bl_rect = _compose_2x2_corner_empty(
         panels[0], panels[1], panels[2], gap_x=50, gap_y=50
