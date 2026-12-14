@@ -152,12 +152,12 @@ def _paint_overlay_outline(
     faces,
     kept_face_idx,
     color=(0.0, 0.0, 0.0, 1.0),
-    width=3,
+    width=1,
 ):
     """Paint a black rim on faces at the edge of the significant overlay.
 
     Uses face adjacency so the rim stays on the cluster. ``width`` is how many
-    faces thick the outline is (fsaverage faces are tiny; 1 is usually invisible).
+    faces thick the outline is.
     """
     kept_idx = np.asarray(kept_face_idx, dtype=int)
     if kept_idx.size == 0:
