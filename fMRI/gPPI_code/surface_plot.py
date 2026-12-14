@@ -182,11 +182,12 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
         view[2]
     )
     intensity = shading_intensity(vertices, faces, light=light[:3], shading=0.7)
-    fcolor = face_colors.copy()
+    fcolor = np.asarray(face_colors, dtype=np.float64).copy()
     fcolor[:, 0] *= intensity
     fcolor[:, 1] *= intensity
     fcolor[:, 2] *= intensity
-    # Keep RGB opaque unless an intentional brain_alpha < 1 is requested.
+    np.clip(fcolor[:, :3], 0.0, 1.0, out=fcolor[:, :3])
+    # Opaque faces unless an intentional brain_alpha < 1 is requested.
     fcolor[:, 3] = 1.0 if brain_alpha >= 1.0 else float(brain_alpha)
     v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
     v /= v[:, 3].reshape(-1, 1)
@@ -269,38 +270,44 @@ def _crop_rgba(
 
 
 def _render_mesh_panel_rgba(
-    vertices, faces, face_colors, view, brain_alpha=1, dpi=200, panel_size=4.0
+    vertices, faces, face_colors, view, brain_alpha=1, dpi=300, panel_size=4.0
 ):
-    """Render one mesh view to a tightly cropped RGBA uint8 array.
+    """Render one mesh view to a tightly cropped opaque RGB/A uint8 array.
 
-    Drawn on opaque white so antialiasing does not leave translucent pixels.
+    Uses the same non-antialiased PolyCollection as the single-hemi path so
+    overlapping faces do not leave translucent AA fringe.
     """
     fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi, facecolor="white")
-    fig.patch.set_alpha(1.0)
     ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
     ax.set_xlim(-1, 1)
     ax.set_ylim(-0.55, 0.55)
     ax.set_facecolor("white")
-    ax.patch.set_alpha(1.0)
     t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
-    # Fully opaque faces; AA blends against white, not against empty alpha.
     c = np.asarray(c, dtype=np.float64).copy()
     c[:, 3] = 1.0
     collection = PolyCollection(
-        t, closed=True, antialiased=True, facecolor=c, edgecolor=c, linewidth=0
+        t,
+        closed=True,
+        antialiased=False,
+        facecolor=c,
+        edgecolor=c,
+        linewidth=0,
     )
     ax.add_collection(collection)
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba()).copy()
-    rgba[:, :, 3] = 255
     plt.close(fig)
-    return _crop_rgba(rgba)
+    # Force opaque RGB (drop any canvas alpha quirks).
+    out = np.empty_like(rgba)
+    out[:, :, :3] = rgba[:, :, :3]
+    out[:, :, 3] = 255
+    return _crop_rgba(out)
 
 
 def _compose_panel_grid(
     panels, gap_x=4, gap_y=28, bg=(255, 255, 255, 255), outer_pad=2
 ):
-    """Compose a 2×2 RGBA grid; trim white from outer top/bottom only."""
+    """Compose a 2×2 opaque RGBA grid; trim white from outer top/bottom only."""
     assert len(panels) == 2 and all(len(row) == 2 for row in panels)
     row_h = [max(panels[r][0].shape[0], panels[r][1].shape[0]) for r in range(2)]
     col_w = [max(panels[0][c].shape[1], panels[1][c].shape[1]) for c in range(2)]
@@ -314,15 +321,14 @@ def _compose_panel_grid(
         else:
             y0 = (h - img.shape[0]) // 2
         x0 = (w - img.shape[1]) // 2
-        # Alpha-composite so transparent crop padding does not punch holes.
-        src = img.astype(np.float32)
-        a = src[:, :, 3:4] / 255.0
-        dst = out[y0 : y0 + img.shape[0], x0 : x0 + img.shape[1]].astype(np.float32)
-        blended = src * a + dst * (1.0 - a)
-        blended[:, :, 3] = 255.0
-        out[y0 : y0 + img.shape[0], x0 : x0 + img.shape[1]] = np.round(blended).astype(
-            np.uint8
-        )
+        # Opaque paste (panels are fully opaque RGB on white).
+        src = img
+        if src.shape[2] == 4:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1]] = src
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], 3] = 255
+        else:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], :3] = src
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], 3] = 255
         return out
 
     # Top row: bottom-align so leftover height is above brains (then cropped off).
@@ -356,7 +362,102 @@ def _compose_panel_grid(
         top = _pad_w(top, w)
         bot = _pad_w(bot, w)
         hgap = np.full((gap_y, w, 4), bg, dtype=np.uint8)
-    return np.concatenate([top, hgap, bot], axis=0)
+    stacked = np.concatenate([top, hgap, bot], axis=0)
+    stacked[:, :, 3] = 255
+    return stacked
+
+
+def _compose_panel_row(panels, gap_x=8, bg=(255, 255, 255, 255), outer_pad=2):
+    """Compose a 1×N opaque RGBA row; trim white from top and bottom."""
+    assert len(panels) >= 1
+    row_h = max(p.shape[0] for p in panels)
+    col_w = [p.shape[1] for p in panels]
+
+    def _pad_to(img, h, w):
+        out = np.full((h, w, 4), bg, dtype=np.uint8)
+        y0 = (h - img.shape[0]) // 2
+        x0 = (w - img.shape[1]) // 2
+        src = img
+        if src.shape[2] == 4:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1]] = src
+        else:
+            out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], :3] = src
+        out[y0 : y0 + src.shape[0], x0 : x0 + src.shape[1], 3] = 255
+        return out
+
+    cells = [_pad_to(panels[i], row_h, col_w[i]) for i in range(len(panels))]
+    parts = [cells[0]]
+    for i in range(1, len(cells)):
+        parts.append(np.full((row_h, gap_x, 4), bg, dtype=np.uint8))
+        parts.append(cells[i])
+    row = np.concatenate(parts, axis=1)
+    row = _crop_rgba(row, pad=outer_pad, top=True, bottom=True, left=False, right=False)
+    row[:, :, 3] = 255
+    return row
+
+
+def _savefig_rgb_grid(
+    grid_rgb,
+    save_file,
+    *,
+    dpi=300,
+    colorbar=False,
+    colorbar_specs=None,
+    colorbar_title_position="top",
+    cb_frac=0.10,
+):
+    """Save an opaque RGB panel grid at 1:1 pixels, optional right-side colorbar(s)."""
+    grid_rgb = np.ascontiguousarray(grid_rgb[:, :, :3])
+    gh, gw = grid_rgb.shape[:2]
+    use_cb = bool(colorbar and colorbar_specs)
+    frac = cb_frac if use_cb else 0.0
+    fig_dpi = float(dpi)
+    fig_w_in = (gw / max(1e-6, 1.0 - frac)) / fig_dpi
+    fig_h_in = gh / fig_dpi
+    fig = plt.figure(figsize=(fig_w_in, fig_h_in), dpi=fig_dpi, facecolor="white")
+    ax = fig.add_axes([0.0, 0.0, 1.0 - frac, 1.0])
+    ax.imshow(grid_rgb, interpolation="nearest", origin="upper")
+    ax.set_axis_off()
+    ax.set_aspect("equal")
+    ax.set_xlim(-0.5, gw - 0.5)
+    ax.set_ylim(gh - 0.5, -0.5)
+
+    if use_cb:
+        n_cb = len(colorbar_specs)
+        cb_left = 1.0 - frac + 0.02
+        cb_width = max(0.015, frac * 0.40)
+        if n_cb == 1:
+            cax_rects = [[cb_left, 0.20, cb_width, 0.60]]
+        elif n_cb == 2:
+            cax_rects = [
+                [cb_left, 0.52, cb_width, 0.35],
+                [cb_left, 0.10, cb_width, 0.35],
+            ]
+        else:
+            cax_rects = [
+                [cb_left, 0.08 + i * (0.84 / n_cb), cb_width, 0.84 / n_cb - 0.02]
+                for i in range(n_cb)
+            ]
+        for spec, cax_rect in zip(colorbar_specs, cax_rects):
+            _add_plot_colorbar(
+                fig,
+                cmap=spec["cmap"],
+                vmin=spec["vmin"],
+                vmax=spec["vmax"],
+                face_colors=spec.get("face_colors"),
+                discrete_colorbar=spec.get("discrete_colorbar", False),
+                discrete_bounds=spec.get("discrete_bounds"),
+                discrete_ticks=spec.get("discrete_ticks"),
+                colorbar_title=spec.get("title", ""),
+                colorbar_title_position=colorbar_title_position,
+                cax_rect=cax_rect,
+            )
+
+    if save_file is not None:
+        plt.savefig(save_file, dpi=fig_dpi, facecolor="white")
+        filename, _ = os.path.splitext(save_file)
+        plt.savefig(filename + ".svg", transparent=False, dpi=fig_dpi, facecolor="white")
+    return fig
 
 
 def _add_plot_colorbar(
@@ -519,6 +620,9 @@ def plot_brain(
             ("lh", "medial"),
             ("rh", "medial"),
         )
+        # Render panels at the output dpi so the composed grid can be shown 1:1
+        # (imshow resampling was washing colors into a translucent look).
+        panel_dpi = max(int(dpi), 300)
         cropped = []
         for h, vname in panel_order:
             m = meshes[h]
@@ -529,7 +633,7 @@ def plot_brain(
                     m["face_colors"],
                     VIEW_STRINGS[h][vname],
                     brain_alpha=brain_alpha,
-                    dpi=max(dpi, 200),
+                    dpi=panel_dpi,
                 )
             )
         grid = _compose_panel_grid(
@@ -537,15 +641,21 @@ def plot_brain(
             gap_x=4,
             gap_y=28,
         )
+        grid_rgb = np.ascontiguousarray(grid[:, :, :3])
 
-        if figsize == (8, 6):
-            figsize = (10, 8)
-        fig = plt.figure(figsize=figsize, facecolor="white")
-        # Leave a strip on the right for colorbar(s); flush top/bottom to cropped grid.
-        ax = fig.add_axes([0.02, 0.01, 0.84, 0.98])
-        ax.imshow(grid)
+        gh, gw = grid_rgb.shape[:2]
+        cb_frac = 0.14 if colorbar else 0.0
+        # Figure inches chosen so axes pixel size == grid size at save dpi.
+        fig_dpi = float(panel_dpi)
+        fig_w_in = (gw / max(1e-6, 1.0 - cb_frac)) / fig_dpi
+        fig_h_in = gh / fig_dpi
+        fig = plt.figure(figsize=(fig_w_in, fig_h_in), dpi=fig_dpi, facecolor="white")
+        ax = fig.add_axes([0.0, 0.0, 1.0 - cb_frac, 1.0])
+        ax.imshow(grid_rgb, interpolation="nearest", origin="upper")
         ax.set_axis_off()
         ax.set_aspect("equal")
+        ax.set_xlim(-0.5, gw - 0.5)
+        ax.set_ylim(gh - 0.5, -0.5)
 
         if colorbar:
             specs = mesh_lh.get("colorbar_specs") or []
@@ -563,13 +673,23 @@ def plot_brain(
                     }
                 ]
             n_cb = len(specs)
+            cb_left = 1.0 - cb_frac + 0.03
+            cb_width = max(0.02, cb_frac * 0.35)
             if n_cb == 1:
-                cax_rects = [[0.90, 0.28, 0.03, 0.44]]
+                cax_rects = [[cb_left, 0.28, cb_width, 0.44]]
             elif n_cb == 2:
-                cax_rects = [[0.90, 0.52, 0.03, 0.35], [0.90, 0.10, 0.03, 0.35]]
+                cax_rects = [
+                    [cb_left, 0.52, cb_width, 0.35],
+                    [cb_left, 0.10, cb_width, 0.35],
+                ]
             else:
                 cax_rects = [
-                    [0.90, 0.08 + i * (0.84 / n_cb), 0.03, 0.84 / n_cb - 0.02]
+                    [
+                        cb_left,
+                        0.08 + i * (0.84 / n_cb),
+                        cb_width,
+                        0.84 / n_cb - 0.02,
+                    ]
                     for i in range(n_cb)
                 ]
             for spec, cax_rect in zip(specs, cax_rects):
@@ -587,9 +707,12 @@ def plot_brain(
                     cax_rect=cax_rect,
                 )
         if save_file is not None:
-            plt.savefig(save_file, dpi=dpi, facecolor="white")
+            # Same dpi as figsize → no second resampling of the brain raster.
+            plt.savefig(save_file, dpi=fig_dpi, facecolor="white")
             filename, _ = os.path.splitext(save_file)
-            plt.savefig(filename + ".svg", transparent=False, dpi=dpi, facecolor="white")
+            plt.savefig(
+                filename + ".svg", transparent=False, dpi=fig_dpi, facecolor="white"
+            )
         return fig
 
     if views is None:

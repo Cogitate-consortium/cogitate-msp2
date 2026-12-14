@@ -3,6 +3,7 @@
 
 Positive = 3rd-level thresh_zstat1 (pref > nonpref). Conditions with FFA
 clusters: dAT-seen and AT-seen-no-go. Maps come from the 3rd-level .gfeat.
+Also writes a 1×3 strip: AT-seen-no-go medial (lh, rh) then dAT-seen lh lateral.
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -29,7 +30,14 @@ sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_DIR))
 
 from demo_paths import BIDS_ROOT as _DP_BIDS  # noqa: E402
-from surface_plot import plot_brain  # noqa: E402
+from surface_plot import (  # noqa: E402
+    VIEW_STRINGS,
+    _as_cmap,
+    _compose_panel_row,
+    _render_mesh_panel_rgba,
+    _savefig_rgb_grid,
+    plot_brain,
+)
 
 BIDS_ROOT = Path(os.environ.get("BIDS_ROOT", str(_DP_BIDS)))
 
@@ -174,6 +182,110 @@ def plt_close() -> None:
     plt.close("all")
 
 
+def _mesh_kwargs(
+    nifti: Path,
+    *,
+    cmap,
+    vmin: float,
+    vmax: float,
+    subjects_dir: Path,
+    overlay_agg: str = "max",
+) -> dict:
+    return dict(
+        subject="fsaverage",
+        subjects_dir=str(subjects_dir),
+        surface="inflated",
+        sulc_map="curv",
+        parc=None,
+        cmap=cmap,
+        cmap_start=0.15,
+        cmap_end=1.0,
+        vmin=vmin,
+        vmax=vmax,
+        overlays=[str(nifti)],
+        overlay_threshold=0.0,
+        overlay_interpolation="linear",
+        overlay_agg=overlay_agg,
+        outline_overlay=False,
+        colorbar=False,
+        scanner2tkr=(0, 0, 0),
+        return_mesh=True,
+    )
+
+
+def plot_nogo_medial_dat_lh_lateral(
+    nifti_nogo: Path,
+    nifti_dat: Path,
+    save_file: Path,
+    *,
+    cmap,
+    vmin: float,
+    vmax: float,
+    subjects_dir: Path,
+    dpi: int = 300,
+) -> None:
+    """L→R: AT-seen-no-go lh/rh medial, then dAT-seen lh lateral."""
+    save_file.parent.mkdir(parents=True, exist_ok=True)
+    common_nogo = _mesh_kwargs(
+        nifti_nogo, cmap=cmap, vmin=vmin, vmax=vmax, subjects_dir=subjects_dir
+    )
+    common_dat = _mesh_kwargs(
+        nifti_dat, cmap=cmap, vmin=vmin, vmax=vmax, subjects_dir=subjects_dir
+    )
+    mesh_nogo_lh = plot_brain(hemi="lh", **common_nogo)
+    mesh_nogo_rh = plot_brain(hemi="rh", **common_nogo)
+    mesh_dat_lh = plot_brain(hemi="lh", **common_dat)
+
+    panel_dpi = max(int(dpi), 300)
+    panels = [
+        _render_mesh_panel_rgba(
+            mesh_nogo_lh["vertices"],
+            mesh_nogo_lh["faces"],
+            mesh_nogo_lh["face_colors"],
+            VIEW_STRINGS["lh"]["medial"],
+            dpi=panel_dpi,
+        ),
+        _render_mesh_panel_rgba(
+            mesh_nogo_rh["vertices"],
+            mesh_nogo_rh["faces"],
+            mesh_nogo_rh["face_colors"],
+            VIEW_STRINGS["rh"]["medial"],
+            dpi=panel_dpi,
+        ),
+        _render_mesh_panel_rgba(
+            mesh_dat_lh["vertices"],
+            mesh_dat_lh["faces"],
+            mesh_dat_lh["face_colors"],
+            VIEW_STRINGS["lh"]["lateral"],
+            dpi=panel_dpi,
+        ),
+    ]
+    grid = _compose_panel_row(panels, gap_x=10)
+    cmap_obj = _as_cmap(cmap, 0.15, 1.0)
+    specs = [
+        {
+            "cmap": cmap_obj,
+            "vmin": vmin,
+            "vmax": vmax,
+            "face_colors": mesh_nogo_lh["face_colors"],
+            "discrete_colorbar": False,
+            "discrete_bounds": None,
+            "discrete_ticks": None,
+            "title": "z",
+        }
+    ]
+    _savefig_rgb_grid(
+        grid,
+        str(save_file),
+        dpi=panel_dpi,
+        colorbar=True,
+        colorbar_specs=specs,
+        colorbar_title_position="top",
+        cb_frac=0.08,
+    )
+    plt_close()
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Inflated plots of positive gPPI clusters (dAT-seen, AT-seen-no-go)"
@@ -260,6 +372,21 @@ def main() -> int:
         cmap_b=COLOR_NOGO,
         title_a="dAT-seen z",
         title_b="AT-seen-no-go z",
+        vmin=args.vmin,
+        vmax=args.vmax,
+        subjects_dir=subjects_dir,
+    )
+
+    dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral.png"
+    print(
+        f">> {dest.name}  "
+        "(L→R: AT-seen-no-go lh/rh medial, dAT-seen lh lateral)"
+    )
+    plot_nogo_medial_dat_lh_lateral(
+        paths["AT-seen-no-go"],
+        paths["dAT-seen"],
+        dest,
+        cmap=Z_CMAP,
         vmin=args.vmin,
         vmax=args.vmax,
         subjects_dir=subjects_dir,
