@@ -11,7 +11,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
-from matplotlib.collections import PolyCollection
+from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.colors import (
     BoundaryNorm,
     LinearSegmentedColormap,
@@ -147,59 +147,59 @@ def _face_agg(face_verts, how="mean"):
     raise ValueError(f"unknown face aggregation: {how}")
 
 
-def _paint_overlay_outline(
-    face_colors,
-    faces,
-    kept_face_idx,
-    color=(0.0, 0.0, 0.0, 1.0),
-    width=1,
-):
-    """Paint a black rim on faces at the edge of the significant overlay.
+def _overlay_boundary_edges(faces, kept_face_idx):
+    """Return (n, 2) vertex-index pairs on the boundary of significant faces.
 
-    Uses face adjacency so the rim stays on the cluster. ``width`` is how many
-    faces thick the outline is.
+    An edge is kept if it is shared by one significant and one non-significant
+    face (or is a mesh boundary edge of a significant face).
     """
     kept_idx = np.asarray(kept_face_idx, dtype=int)
     if kept_idx.size == 0:
-        return
+        return np.zeros((0, 2), dtype=int)
     n_faces = faces.shape[0]
     sig = np.zeros(n_faces, dtype=bool)
     sig[kept_idx] = True
 
-    # Edge -> neighboring face ids (manifold: usually 1–2 faces per edge).
     from collections import defaultdict
 
     edge_to_faces = defaultdict(list)
     for fi, tri in enumerate(faces):
         a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
         for e in ((a, b), (b, c), (c, a)):
-            edge_to_faces[(e[0], e[1]) if e[0] < e[1] else (e[1], e[0])].append(fi)
-
-    border = np.zeros(n_faces, dtype=bool)
-    for fi in kept_idx:
-        a, b, c = faces[fi]
-        for e in ((int(a), int(b)), (int(b), int(c)), (int(c), int(a))):
             key = (e[0], e[1]) if e[0] < e[1] else (e[1], e[0])
-            nbrs = edge_to_faces[key]
-            # Boundary of the mesh, or shared with a non-significant face.
-            if len(nbrs) < 2 or any((n != fi) and (not sig[n]) for n in nbrs):
-                border[fi] = True
-                break
+            edge_to_faces[key].append(fi)
 
-    # Grow the rim inward over significant faces for visibility.
-    for _ in range(max(0, int(width) - 1)):
-        grow = np.zeros(n_faces, dtype=bool)
-        for fi in np.flatnonzero(border):
-            a, b, c = faces[fi]
-            for e in ((int(a), int(b)), (int(b), int(c)), (int(c), int(a))):
-                key = (e[0], e[1]) if e[0] < e[1] else (e[1], e[0])
-                for n in edge_to_faces[key]:
-                    if sig[n]:
-                        grow[n] = True
-        border |= grow
+    edges = []
+    for key, nbrs in edge_to_faces.items():
+        n_sig = sum(1 for fi in nbrs if sig[fi])
+        if n_sig == 0:
+            continue
+        # Cluster silhouette: sig on one side, non-sig (or open) on the other.
+        if n_sig < len(nbrs) or len(nbrs) == 1:
+            edges.append(key)
+    if not edges:
+        return np.zeros((0, 2), dtype=int)
+    return np.asarray(edges, dtype=int)
 
-    if np.any(border):
-        face_colors[border] = color
+
+def _view_mvp(view):
+    return (
+        perspective(25, 1, 1, 100)
+        @ translate(0, 0, -3 - (view[2] > 0) * 1)
+        @ xrotate(-90)
+        @ zrotate(180)
+        @ zrotate(view[0])
+        @ yrotate(view[1])
+        @ xrotate(view[2])
+    )
+
+
+def _project_vertices_xy(vertices, view):
+    """Project mesh vertices to 2D view coordinates (same transform as faces)."""
+    mvp = _view_mvp(view)
+    v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
+    v /= v[:, 3].reshape(-1, 1)
+    return v[:, :2], v[:, 2]
 
 
 VIEW_STRINGS = {
@@ -224,15 +224,6 @@ VIEW_STRINGS = {
 
 def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     """Return (triangles_xy, face_rgba) for one view after shading and Z-sort."""
-    mvp = (
-        perspective(25, 1, 1, 100)
-        @ translate(0, 0, -3 - (view[2] > 0) * 1)
-        @ xrotate(-90)
-        @ zrotate(180)
-        @ zrotate(view[0])
-        @ yrotate(view[1])
-        @ xrotate(view[2])
-    )
     light = np.array([0, 0, 1, 1]) @ zrotate(view[0]) @ yrotate(view[1]) @ xrotate(
         view[2]
     )
@@ -244,17 +235,50 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     np.clip(fcolor[:, :3], 0.0, 1.0, out=fcolor[:, :3])
     # Opaque faces unless an intentional brain_alpha < 1 is requested.
     fcolor[:, 3] = 1.0 if brain_alpha >= 1.0 else float(brain_alpha)
-    v = np.c_[vertices, np.ones(len(vertices))] @ mvp.T
-    v /= v[:, 3].reshape(-1, 1)
-    v = v[faces]
-    t = v[:, :, :2]
-    z = -v[:, :, 2].mean(axis=1)
-    zorder = np.argsort(z)
+    xy, z = _project_vertices_xy(vertices, view)
+    t = xy[faces]
+    z_faces = -z[faces].mean(axis=1)
+    zorder = np.argsort(z_faces)
     return t[zorder, :], fcolor[zorder, :]
 
 
+def _outline_segments_xy(vertices, outline_edges, view):
+    """Project boundary edges to 2D line segments for LineCollection."""
+    if outline_edges is None:
+        return None
+    edges = np.asarray(outline_edges)
+    if edges.size == 0:
+        return None
+    xy, _ = _project_vertices_xy(vertices, view)
+    return xy[edges]  # (n, 2, 2)
+
+
+def _add_outline_lines(ax, segments, color="black", linewidth=1.25):
+    if segments is None or len(segments) == 0:
+        return None
+    lc = LineCollection(
+        segments,
+        colors=color,
+        linewidths=linewidth,
+        antialiased=True,
+        zorder=10,
+        capstyle="round",
+        joinstyle="round",
+    )
+    ax.add_collection(lc)
+    return lc
+
+
 def _draw_mesh_view(
-    fig, rect, vertices, faces, face_colors, view, brain_alpha=1, ylim=(-0.6, 0.6)
+    fig,
+    rect,
+    vertices,
+    faces,
+    face_colors,
+    view,
+    brain_alpha=1,
+    ylim=(-0.6, 0.6),
+    outline_edges=None,
 ):
     """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
     t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
@@ -272,6 +296,7 @@ def _draw_mesh_view(
         t, closed=True, antialiased=False, facecolor=c, edgecolor=c, linewidth=0
     )
     ax.add_collection(collection)
+    _add_outline_lines(ax, _outline_segments_xy(vertices, outline_edges, view))
     return ax
 
 
@@ -325,12 +350,20 @@ def _crop_rgba(
 
 
 def _render_mesh_panel_rgba(
-    vertices, faces, face_colors, view, brain_alpha=1, dpi=300, panel_size=4.0
+    vertices,
+    faces,
+    face_colors,
+    view,
+    brain_alpha=1,
+    dpi=300,
+    panel_size=4.0,
+    outline_edges=None,
 ):
     """Render one mesh view to a tightly cropped opaque RGB/A uint8 array.
 
     Uses the same non-antialiased PolyCollection as the single-hemi path so
-    overlapping faces do not leave translucent AA fringe.
+    overlapping faces do not leave translucent AA fringe. Cluster outlines are
+    drawn as antialiased boundary edge lines.
     """
     fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi, facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
@@ -349,6 +382,7 @@ def _render_mesh_panel_rgba(
         linewidth=0,
     )
     ax.add_collection(collection)
+    _add_outline_lines(ax, _outline_segments_xy(vertices, outline_edges, view))
     fig.canvas.draw()
     rgba = np.asarray(fig.canvas.buffer_rgba()).copy()
     plt.close(fig)
@@ -812,6 +846,7 @@ def plot_brain(
                     VIEW_STRINGS[h][vname],
                     brain_alpha=brain_alpha,
                     dpi=panel_dpi,
+                    outline_edges=m.get("outline_edges"),
                 )
             )
         grid = _compose_panel_grid(
@@ -943,6 +978,7 @@ def plot_brain(
     discrete_bounds = None
     discrete_ticks = None
     colorbar_specs = []
+    outline_edges = np.zeros((0, 2), dtype=int)
     if overlays is not None:
         if os.path.splitext(surface)[1] == ".pial":
             surf = surface
@@ -1006,7 +1042,7 @@ def plot_brain(
                 vmax = colorbar_specs[0]["vmax"]
                 cmap = colorbar_specs[0]["cmap"]
             if outline_overlay and np.any(painted):
-                _paint_overlay_outline(face_colors, faces, np.flatnonzero(painted))
+                outline_edges = _overlay_boundary_edges(faces, np.flatnonzero(painted))
         else:
             kept_indices = np.arange(sulc_faces.shape[0])
             img = load_img(overlays[0])
@@ -1081,7 +1117,7 @@ def plot_brain(
                 kept_arr = np.asarray(kept_indices, dtype=int)
                 if overlay_agg == "categorical":
                     kept_arr = kept_arr[overlay_faces[kept_arr] > 0]
-                _paint_overlay_outline(face_colors, faces, kept_arr)
+                outline_edges = _overlay_boundary_edges(faces, kept_arr)
 
     label_masks = []
     label_val = []
@@ -1171,6 +1207,7 @@ def plot_brain(
             "vertices": vertices,
             "faces": faces,
             "face_colors": face_colors,
+            "outline_edges": outline_edges,
             "vmin": vmin,
             "vmax": vmax,
             "cmap": cmap,
@@ -1191,6 +1228,7 @@ def plot_brain(
             face_colors,
             view,
             brain_alpha,
+            outline_edges=outline_edges,
         )
     plt.subplots_adjust(wspace=0)
 

@@ -198,6 +198,7 @@ def _nogo_medial_dat_lh_panels(
             mesh_nogo_lh["face_colors"],
             VIEW_STRINGS["lh"]["medial"],
             dpi=panel_dpi,
+            outline_edges=mesh_nogo_lh.get("outline_edges"),
         ),
         _render_mesh_panel_rgba(
             mesh_nogo_rh["vertices"],
@@ -205,6 +206,7 @@ def _nogo_medial_dat_lh_panels(
             mesh_nogo_rh["face_colors"],
             VIEW_STRINGS["rh"]["medial"],
             dpi=panel_dpi,
+            outline_edges=mesh_nogo_rh.get("outline_edges"),
         ),
         _render_mesh_panel_rgba(
             mesh_dat_lh["vertices"],
@@ -212,6 +214,7 @@ def _nogo_medial_dat_lh_panels(
             mesh_dat_lh["face_colors"],
             VIEW_STRINGS["lh"]["lateral"],
             dpi=panel_dpi,
+            outline_edges=mesh_dat_lh.get("outline_edges"),
         ),
     ]
     specs = [
