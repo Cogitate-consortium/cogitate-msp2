@@ -121,7 +121,7 @@ def plot_map(
         overlay_threshold=overlay_threshold,
         overlay_interpolation=overlay_interpolation,
         overlay_agg=overlay_agg,
-        outline_overlay=False,
+        outline_overlay=True,
         colorbar=colorbar,
         colorbar_title=colorbar_title,
         scanner2tkr=(0, 0, 0),
@@ -162,7 +162,7 @@ def _mesh_kwargs(
         overlay_threshold=0.0,
         overlay_interpolation="linear",
         overlay_agg=overlay_agg,
-        outline_overlay=False,
+        outline_overlay=True,
         colorbar=False,
         scanner2tkr=(0, 0, 0),
         return_mesh=True,
@@ -287,7 +287,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         dpi=dpi,
     )
     grid, bl_rect = _compose_2x2_corner_empty(
-        panels[0], panels[1], panels[2], gap_x=50, gap_y=28
+        panels[0], panels[1], panels[2], gap_x=50, gap_y=50
     )
     _savefig_rgb_grid(
         grid,

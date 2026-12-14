@@ -147,6 +147,22 @@ def _face_agg(face_verts, how="mean"):
     raise ValueError(f"unknown face aggregation: {how}")
 
 
+def _paint_overlay_outline(face_colors, faces, kept_face_idx, color=(0.0, 0.0, 0.0, 1.0)):
+    """Paint a black rim on faces at the edge of the significant overlay."""
+    kept = np.asarray(kept_face_idx, dtype=int)
+    if kept.size == 0:
+        return
+    from nilearn.plotting.surf_plotting import _get_faces_on_edge
+
+    sig_verts = np.unique(faces[kept].ravel())
+    if sig_verts.size == 0:
+        return
+    edge = _get_faces_on_edge(faces, sig_verts)
+    edge = np.intersect1d(edge, kept)
+    if edge.size:
+        face_colors[edge] = color
+
+
 VIEW_STRINGS = {
     "lh": {
         "lateral": (-90, 0, 0),
@@ -305,7 +321,7 @@ def _render_mesh_panel_rgba(
 
 
 def _compose_panel_grid(
-    panels, gap_x=50, gap_y=28, bg=(255, 255, 255, 255), outer_pad=2
+    panels, gap_x=50, gap_y=50, bg=(255, 255, 255, 255), outer_pad=2
 ):
     """Compose a 2×2 opaque RGBA grid; trim white from outer top/bottom only."""
     assert len(panels) == 2 and all(len(row) == 2 for row in panels)
@@ -401,7 +417,7 @@ def _compose_2x2_corner_empty(
     top_right,
     bottom_right,
     gap_x=50,
-    gap_y=28,
+    gap_y=50,
     bg=(255, 255, 255, 255),
     outer_pad=2,
 ):
@@ -762,7 +778,7 @@ def plot_brain(
         grid = _compose_panel_grid(
             [[cropped[0], cropped[1]], [cropped[2], cropped[3]]],
             gap_x=50,
-            gap_y=28,
+            gap_y=50,
         )
         specs = None
         if colorbar:
@@ -950,6 +966,8 @@ def plot_brain(
                 vmin = colorbar_specs[0]["vmin"]
                 vmax = colorbar_specs[0]["vmax"]
                 cmap = colorbar_specs[0]["cmap"]
+            if outline_overlay and np.any(painted):
+                _paint_overlay_outline(face_colors, faces, np.flatnonzero(painted))
         else:
             kept_indices = np.arange(sulc_faces.shape[0])
             img = load_img(overlays[0])
@@ -1021,26 +1039,10 @@ def plot_brain(
             )
 
             if outline_overlay:
-                from nilearn.plotting.surf_plotting import _get_faces_on_edge
-                from nilearn.regions import Parcellations
-
-                ward = Parcellations(
-                    method="ward",
-                    n_parcels=50,
-                    standardize=False,
-                    smoothing_fwhm=None,
-                    memory="nilearn_cache",
-                    memory_level=1,
-                    verbose=0,
-                )
-                ward.fit(img)
-                texture = vol_to_surf(ward.labels_img_, surf)
-                texture[overlay == 0] = 0
-                texture[overlay > overlay_threshold] = 1
-                for level in np.unique(texture):
-                    roi_indices = np.where(texture == level)[0]
-                    faces_outside = _get_faces_on_edge(faces, roi_indices)
-                    face_colors[faces_outside] = [0.0, 0.0, 0.0, 1.0]
+                kept_arr = np.asarray(kept_indices, dtype=int)
+                if overlay_agg == "categorical":
+                    kept_arr = kept_arr[overlay_faces[kept_arr] > 0]
+                _paint_overlay_outline(face_colors, faces, kept_arr)
 
     label_masks = []
     label_val = []
