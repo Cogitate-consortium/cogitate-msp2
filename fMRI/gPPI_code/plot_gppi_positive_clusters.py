@@ -98,6 +98,7 @@ def plot_hemi(
     colorbar_title: str,
     subjects_dir: Path,
     overlay_interpolation: str = "linear",
+    overlay_agg: str = "mean",
 ) -> None:
     save_file.parent.mkdir(parents=True, exist_ok=True)
     plot_brain(
@@ -116,6 +117,7 @@ def plot_hemi(
         overlays=[str(nifti)],
         overlay_threshold=overlay_threshold,
         overlay_interpolation=overlay_interpolation,
+        overlay_agg=overlay_agg,
         outline_overlay=False,
         colorbar=colorbar,
         colorbar_title=colorbar_title,
@@ -174,7 +176,13 @@ def parse_args() -> argparse.Namespace:
         "--vmin",
         type=float,
         default=3.1,
-        help="colorbar floor for z maps (forming threshold; default 3.1)",
+        help="colorbar floor for z maps (default 3.1)",
+    )
+    p.add_argument(
+        "--vmax",
+        type=float,
+        default=4.5,
+        help="colorbar ceiling for z maps (default 4.5)",
     )
     return p.parse_args()
 
@@ -201,7 +209,6 @@ def main() -> int:
     print(f"out_dir={out_dir}")
 
     paths: dict[str, Path] = {}
-    vmax = args.vmin
     for cond in CONDITIONS:
         path = find_positive_thresh(cond, seed)
         has, zmax = map_has_clusters(path)
@@ -209,10 +216,8 @@ def main() -> int:
         if not has:
             print(f"WARN: no positive voxels in {path}; still plotting empty overlay")
         paths[cond] = path
-        vmax = max(vmax, zmax)
-    if vmax <= args.vmin:
-        vmax = args.vmin + 0.1
 
+    print(f"  z color scale: {args.vmin} – {args.vmax}")
     for cond in CONDITIONS:
         for hemi in ("lh", "rh"):
             dest = out_dir / f"{cond}_{seed}_pos_{hemi}.png"
@@ -223,7 +228,7 @@ def main() -> int:
                 dest,
                 cmap=Z_CMAP,
                 vmin=args.vmin,
-                vmax=vmax,
+                vmax=args.vmax,
                 overlay_threshold=0.0,
                 colorbar=True,
                 colorbar_title="z",
@@ -248,6 +253,7 @@ def main() -> int:
             vmax=3.0,
             overlay_threshold=0.5,
             overlay_interpolation="nearest",
+            overlay_agg="categorical",
             colorbar=True,
             colorbar_title="1 dAT  2 no-go  3 both",
             subjects_dir=subjects_dir,

@@ -12,7 +12,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import ListedColormap, Normalize
+from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize, to_rgba
 from matplotlib import colors
 from mne import read_surface
 from mne.label import _read_annot
@@ -145,6 +145,7 @@ def plot_brain(
     overlays=None,
     overlay_threshold=None,
     overlay_interpolation="linear",
+    overlay_agg="mean",
     outline_overlay=False,
     electrode_activations=None,
     vertex_distance=10.0,
@@ -163,6 +164,10 @@ def plot_brain(
         Sequence of NIfTI paths; only the first is used (volume → pial → inflated).
     overlay_threshold
         Keep faces with abs(value) greater than this (e.g. 0 to drop zeros).
+    overlay_agg
+        How vertex values become face values: ``mean`` (continuous), ``max``,
+        or ``categorical`` for integer labels 1/2/3 where 3 means both 1 and 2
+        (recomputes face labels from vertex presence so clusters are not diluted).
     """
     if views is None:
         views = ["lateral", "medial"]
@@ -275,6 +280,9 @@ def plot_brain(
     )
     face_colors = greys_narrow(sulc_faces)
 
+    discrete_colorbar = False
+    discrete_bounds = None
+    discrete_ticks = None
     if overlays is not None:
         kept_indices = np.arange(sulc_faces.shape[0])
         img = load_img(overlays[0])
@@ -285,18 +293,55 @@ def plot_brain(
                 subjects_dir, subject, "surf", hemi + os.path.extsep + "pial"
             )
         overlay = vol_to_surf(img, surf, interpolation=overlay_interpolation)
-        overlay_faces = np.mean(overlay[faces], axis=1)
+        face_verts = np.nan_to_num(overlay[faces], nan=0.0)
+
+        if overlay_agg == "categorical":
+            # Labels 1 / 2 / 3=both: recover presence per face (mean would dilute).
+            rounded = np.rint(face_verts)
+            has_a = np.any((rounded == 1) | (rounded == 3), axis=1)
+            has_b = np.any((rounded == 2) | (rounded == 3), axis=1)
+            overlay_faces = np.zeros(faces.shape[0], dtype=np.float64)
+            overlay_faces[has_a & ~has_b] = 1.0
+            overlay_faces[~has_a & has_b] = 2.0
+            overlay_faces[has_a & has_b] = 3.0
+        elif overlay_agg == "max":
+            overlay_faces = np.max(face_verts, axis=1)
+        else:
+            overlay_faces = np.mean(face_verts, axis=1)
+
         if vmin is None:
-            vmin = np.nanmin(overlay_faces)
+            vmin = float(np.nanmin(overlay_faces))
         if vmax is None:
-            vmax = np.nanmax(overlay_faces)
-        cmap_obj = _as_cmap(cmap, cmap_start, cmap_end)
+            vmax = float(np.nanmax(overlay_faces))
+
         if overlay_threshold is not None:
             valid_indices = np.where(np.abs(overlay_faces) > overlay_threshold)[0]
             kept_indices = [i for i in kept_indices if i in valid_indices]
-        scaled = (overlay_faces - vmin) / (vmax - vmin)
-        face_colors[kept_indices] = cmap_obj(scaled[kept_indices])
-        cmap = cmap_obj
+
+        if overlay_agg == "categorical":
+            if isinstance(cmap, list):
+                color_list = [to_rgba(c) for c in cmap]
+            else:
+                base = plt.get_cmap(cmap)
+                color_list = [base(x) for x in (0.0, 0.5, 1.0)]
+            while len(color_list) < 3:
+                color_list.append(color_list[-1])
+            cmap_obj = ListedColormap(color_list[:3])
+            for lab, rgba in ((1, color_list[0]), (2, color_list[1]), (3, color_list[2])):
+                idx = np.intersect1d(kept_indices, np.where(overlay_faces == lab)[0])
+                if idx.size:
+                    face_colors[idx] = rgba
+            discrete_colorbar = True
+            discrete_bounds = [0.5, 1.5, 2.5, 3.5]
+            discrete_ticks = [1, 2, 3]
+            vmin, vmax = 1.0, 3.0
+            cmap = cmap_obj
+        else:
+            cmap_obj = _as_cmap(cmap, cmap_start, cmap_end)
+            denom = vmax - vmin if vmax != vmin else 1.0
+            scaled = (overlay_faces - vmin) / denom
+            face_colors[kept_indices] = cmap_obj(scaled[kept_indices])
+            cmap = cmap_obj
 
         if outline_overlay:
             from nilearn.plotting.surf_plotting import _get_faces_on_edge
@@ -449,21 +494,37 @@ def plot_brain(
 
     if colorbar and vmin is not None and vmax is not None:
         our_cmap = cmap if isinstance(cmap, colors.Colormap) else plt.get_cmap(cmap)
-        norm = Normalize(vmin=vmin, vmax=vmax)
-        bounds = np.linspace(vmin, vmax, max(our_cmap.N, 2))
-        ticks = [vmin, vmax]
-        proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
-        proxy_mappable.set_array(face_colors)
         cax = plt.axes([0.48, 0.5, 0.04, 0.2])
-        cb = plt.colorbar(
-            proxy_mappable,
-            cax=cax,
-            boundaries=bounds,
-            ticks=ticks,
-            drawedges=False,
-            orientation="vertical",
-        )
-        cb.ax.tick_params(size=0, labelsize=8)
+        if discrete_colorbar and discrete_bounds is not None:
+            norm = BoundaryNorm(discrete_bounds, our_cmap.N)
+            ticks = discrete_ticks if discrete_ticks is not None else [1, 2, 3]
+            proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
+            proxy_mappable.set_array([])
+            cb = plt.colorbar(
+                proxy_mappable,
+                cax=cax,
+                ticks=ticks,
+                drawedges=False,
+                orientation="vertical",
+            )
+            cb.ax.tick_params(size=0, labelsize=8)
+            cb.ax.set_yticklabels([str(int(t)) for t in ticks])
+        else:
+            norm = Normalize(vmin=vmin, vmax=vmax)
+            bounds = np.linspace(vmin, vmax, max(our_cmap.N, 2))
+            ticks = [vmin, vmax]
+            proxy_mappable = ScalarMappable(cmap=our_cmap, norm=norm)
+            proxy_mappable.set_array(face_colors)
+            cb = plt.colorbar(
+                proxy_mappable,
+                cax=cax,
+                boundaries=bounds,
+                ticks=ticks,
+                drawedges=False,
+                orientation="vertical",
+            )
+            cb.ax.tick_params(size=0, labelsize=8)
+            cb.ax.set_yticklabels([f"{t:.2f}" for t in ticks])
         if colorbar_title_position == "top":
             cb.ax.set_title(colorbar_title, fontsize=10)
         elif colorbar_title_position == "right":
