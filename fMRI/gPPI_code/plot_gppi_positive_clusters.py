@@ -555,9 +555,9 @@ def _roi_membership_heading(roi: str) -> str:
     if roi in GNW_roi_list:
         bits.append("GNW")
     if roi in IIT_roi_list:
-        bits.append("IIT (also in IIT-extended)")
+        bits.append("IIT")
     elif roi in IIT_extended_roi_list:
-        bits.append("IIT-extended only (not in IIT)")
+        bits.append("IIT-extended (not in IIT core ROI list)")
     if roi in IIT_excluded_roi_list:
         bits.append("IIT-excluded")
     return "; ".join(bits) if bits else "none of GNW / IIT / IIT-extended"
@@ -930,12 +930,11 @@ def write_2x2_legend(
         "Cluster-corrected fMRI generalized psychophysiological interaction "
         f"(gPPI; {n_clause}) connectivity from the {seed} seed "
         "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05). "
-        "Black outlines mark cluster boundaries. ROI lists are GNW, IIT "
-        "(core), and IIT-extended from roi_definitions.py.\n"
+        "Black outlines mark cluster boundaries.\n"
         "\n"
-        f"(a) AT-seen-no-go {seed}. Left and right hemisphere medial views. "
+        f"(a) AT-seen-no-go {seed}. "
         f"{format_cluster_roi_sentence(nogo_hits, nogo_n)}\n"
-        f"(b) dAT-seen {seed}. Left hemisphere lateral view. "
+        f"(b) dAT-seen {seed}. "
         f"{format_cluster_roi_sentence(dat_hits, dat_n)}\n"
         "\n"
         f"{format_cluster_stats_paragraph(nifti_nogo, nifti_dat)}\n"
