@@ -390,35 +390,38 @@ def main() -> int:
         paths[cond] = path
 
     print(f"  z color scale: {args.vmin} – {args.vmax}")
-    for cond in CONDITIONS:
-        dest = out_dir / f"{cond}_{seed}_pos.png"
-        print(f">> {dest.name}")
-        plot_map(
-            paths[cond],
+    # Other figures kept in the script but disabled for now.
+    plot_all_figures = False
+    if plot_all_figures:
+        for cond in CONDITIONS:
+            dest = out_dir / f"{cond}_{seed}_pos.png"
+            print(f">> {dest.name}")
+            plot_map(
+                paths[cond],
+                dest,
+                cmap=Z_CMAP,
+                vmin=args.vmin,
+                vmax=args.vmax,
+                overlay_threshold=0.0,
+                colorbar=True,
+                colorbar_title="z",
+                subjects_dir=subjects_dir,
+            )
+
+        dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral.png"
+        print(
+            f">> {dest.name}  "
+            "(L→R: AT-seen-no-go lh/rh medial, dAT-seen lh lateral)"
+        )
+        plot_nogo_medial_dat_lh_lateral(
+            paths["AT-seen-no-go"],
+            paths["dAT-seen"],
             dest,
             cmap=Z_CMAP,
             vmin=args.vmin,
             vmax=args.vmax,
-            overlay_threshold=0.0,
-            colorbar=True,
-            colorbar_title="z",
             subjects_dir=subjects_dir,
         )
-
-    dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral.png"
-    print(
-        f">> {dest.name}  "
-        "(L→R: AT-seen-no-go lh/rh medial, dAT-seen lh lateral)"
-    )
-    plot_nogo_medial_dat_lh_lateral(
-        paths["AT-seen-no-go"],
-        paths["dAT-seen"],
-        dest,
-        cmap=Z_CMAP,
-        vmin=args.vmin,
-        vmax=args.vmax,
-        subjects_dir=subjects_dir,
-    )
 
     dest = out_dir / f"{seed}_pos_nogo-medial_dAT-lh-lateral_2x2.png"
     print(
