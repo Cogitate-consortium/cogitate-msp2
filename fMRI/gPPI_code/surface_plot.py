@@ -836,7 +836,7 @@ def _draw_panel_labels(
         text = f"{letter}  {title}".strip()
         fig.text(
             left,
-            bottom + 0.50 * height,
+            bottom + 0.55 * height,
             text,
             fontproperties=fp,
             ha="left",

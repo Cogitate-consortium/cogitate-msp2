@@ -230,7 +230,7 @@ def _nogo_medial_dat_lh_panels(
             "discrete_colorbar": False,
             "discrete_bounds": None,
             "discrete_ticks": None,
-            "title": "z",
+            "title": "z-value",
         }
     ]
     return panels, specs, panel_dpi
