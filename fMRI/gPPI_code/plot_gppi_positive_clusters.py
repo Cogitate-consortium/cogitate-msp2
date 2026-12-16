@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import re
 import sys
 from collections import OrderedDict
 from functools import lru_cache
@@ -173,6 +174,97 @@ def find_positive_thresh(condition: str, seed: str) -> Path:
         f"no positive thresh map for {condition} {seed}: "
         f"{group / pattern}/cope1.feat/thresh_zstat1.nii.gz"
     )
+
+
+_FEAT_FILE_RE = re.compile(r"^set feat_files\((\d+)\)")
+_FMRI_MULTIPLE_RE = re.compile(r"^set fmri\(multiple\)\s+(\d+)")
+_FMRI_NPTS_RE = re.compile(r"^set fmri\(npts\)\s+(\d+)")
+_FMRI_LEVEL_RE = re.compile(r"^set fmri\(level\)\s+(\d+)")
+
+
+def _gfeat_dir(nifti: Path) -> Path | None:
+    for parent in (nifti.parent, *nifti.parents):
+        if parent.name.endswith(".gfeat") and parent.is_dir():
+            return parent
+    return None
+
+
+def _n_from_gfeat_design(gfeat: Path) -> int | None:
+    """Count 3rd-level inputs in the gfeat design.fsf (not cope1.feat)."""
+    fsf = gfeat / "design.fsf"
+    if not fsf.is_file():
+        return None
+    feat_ids: list[int] = []
+    multiple: int | None = None
+    npts: int | None = None
+    level: int | None = None
+    for line in fsf.read_text(encoding="utf-8", errors="replace").splitlines():
+        stripped = line.strip()
+        match = _FEAT_FILE_RE.match(stripped)
+        if match:
+            feat_ids.append(int(match.group(1)))
+            continue
+        match = _FMRI_MULTIPLE_RE.match(stripped)
+        if match:
+            multiple = int(match.group(1))
+            continue
+        match = _FMRI_NPTS_RE.match(stripped)
+        if match:
+            npts = int(match.group(1))
+            continue
+        match = _FMRI_LEVEL_RE.match(stripped)
+        if match:
+            level = int(match.group(1))
+    if feat_ids:
+        return len(set(feat_ids))
+    if level == 2 and multiple is not None:
+        return multiple
+    if level == 2 and npts is not None:
+        return npts
+    return None
+
+
+def _n_from_design_mat(gfeat: Path) -> int | None:
+    mat = gfeat / "design.mat"
+    if not mat.is_file():
+        return None
+    for line in mat.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("/NumPoints"):
+            try:
+                return int(line.split()[-1])
+            except ValueError:
+                return None
+    return None
+
+
+def group_n_from_thresh(nifti: Path) -> int | None:
+    """Subject count that entered the 3rd-level gfeat for this thresh map."""
+    gfeat = _gfeat_dir(nifti)
+    if gfeat is None:
+        return None
+    n = _n_from_gfeat_design(gfeat)
+    if n is not None and n > 1:
+        return n
+    n = _n_from_design_mat(gfeat)
+    if n is not None and n > 1:
+        return n
+    match = re.match(r"N(\d+)_", gfeat.name)
+    if match:
+        n = int(match.group(1))
+        if n > 1:
+            return n
+    return None
+
+
+def format_group_n(n_nogo: int | None, n_dat: int | None) -> str:
+    if n_nogo is not None and n_dat is not None and n_nogo == n_dat:
+        return f"n = {n_nogo}"
+    parts = []
+    if n_nogo is not None:
+        parts.append(f"AT-seen-no-go n = {n_nogo}")
+    if n_dat is not None:
+        parts.append(f"dAT-seen n = {n_dat}")
+    return ", ".join(parts) if parts else "n unknown"
 
 
 def map_has_clusters(path: Path) -> tuple[bool, float]:
@@ -829,12 +921,15 @@ def write_2x2_legend(
     """Write a figure legend next to the 2×2 PNG/PDF/SVG."""
     nogo_hits, nogo_n = cluster_roi_hits("AT-seen-no-go", seed, nifti_nogo)
     dat_hits, dat_n = cluster_roi_hits("dAT-seen", seed, nifti_dat)
+    n_clause = format_group_n(
+        group_n_from_thresh(nifti_nogo),
+        group_n_from_thresh(nifti_dat),
+    )
     dest = save_file.with_suffix(".txt")
     text = (
-        f"Positive cluster-corrected gPPI connectivity from the {seed} seed "
-        "(preferred > non-preferred; cope 4). Maps are group-level "
-        "thresh_zstat1 (cluster-forming z >= 3.1, cluster p < 0.05), shown on "
-        f"inflated fsaverage surfaces. Color scale: z = {vmin:.1f}–{vmax:.1f}. "
+        "Cluster-corrected fMRI generalized psychophysiological interaction "
+        f"(gPPI; {n_clause}) connectivity from the {seed} seed "
+        "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05). "
         "Black outlines mark cluster boundaries. ROI lists are GNW, IIT "
         "(core), and IIT-extended from roi_definitions.py.\n"
         "\n"
@@ -846,7 +941,7 @@ def write_2x2_legend(
         f"{format_cluster_stats_paragraph(nifti_nogo, nifti_dat)}\n"
     )
     dest.write_text(text, encoding="utf-8")
-    print(f">> {dest.name}")
+    print(f">> {dest.name}  {n_clause}")
 
 
 def parse_args() -> argparse.Namespace:
