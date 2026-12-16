@@ -12,6 +12,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.font_manager import FontProperties
 from matplotlib.colors import (
     BoundaryNorm,
     LinearSegmentedColormap,
@@ -572,11 +573,14 @@ def _compose_2x2_corner_empty(
     gap_y=50,
     bg=(255, 255, 255, 255),
     outer_pad=2,
+    label_h=0,
 ):
     """2×2 grid with blank bottom-left cell (for an overlaid colorbar).
 
-    Returns ``(rgba, bl_rect)`` with ``bl_rect=(x0, y0, w, h)`` in image
-    coordinates (origin at top-left of the composed array).
+    Returns ``(rgba, layout)`` where ``layout`` has image-pixel rects
+    ``(x0, y0, w, h)`` (origin at top-left): ``bl``, ``a``, ``b``.
+    ``label_h`` adds a white band above the top row (label a) and above
+    the bottom row (label b, right column).
     """
     col0_w = max(int(top_left.shape[1]), 1)
     col1_w = max(int(top_right.shape[1]), int(bottom_right.shape[1]))
@@ -629,10 +633,32 @@ def _compose_2x2_corner_empty(
         bot_x0 = 0
         w = top.shape[1]
     hgap = np.full((gap_y, w, 4), bg, dtype=np.uint8)
-    stacked = np.concatenate([top, hgap, bot], axis=0)
+    parts = []
+    y = 0
+    label_h = max(0, int(label_h))
+    if label_h:
+        parts.append(np.full((label_h, w, 4), bg, dtype=np.uint8))
+        a_rect = (bot_x0, y, w - bot_x0, label_h)
+        y += label_h
+    else:
+        a_rect = (bot_x0, 0, w - bot_x0, 0)
+    parts.append(top)
+    y_after_top = y + top.shape[0]
+    parts.append(hgap)
+    y_after_gap = y_after_top + gap_y
+    if label_h:
+        parts.append(np.full((label_h, w, 4), bg, dtype=np.uint8))
+        b_x0 = bot_x0 + col0_w + gap_x
+        b_rect = (b_x0, y_after_gap, max(1, w - b_x0), label_h)
+        y_bot = y_after_gap + label_h
+    else:
+        b_rect = (bot_x0 + col0_w + gap_x, y_after_gap, col1_w, 0)
+        y_bot = y_after_gap
+    parts.append(bot)
+    stacked = np.concatenate(parts, axis=0)
     stacked[:, :, 3] = 255
-    bl_rect = (bot_x0, top.shape[0] + gap_y, col0_w, bot.shape[0])
-    return stacked, bl_rect
+    bl_rect = (bot_x0, y_bot, col0_w, bot.shape[0])
+    return stacked, {"bl": bl_rect, "a": a_rect, "b": b_rect}
 
 
 def _savefig_rgb_grid(
@@ -646,6 +672,7 @@ def _savefig_rgb_grid(
     cb_frac=0.10,
     edge_pad=100,
     colorbar_pixel_rect=None,
+    panel_labels=None,
 ):
     """Save an opaque RGB panel grid at 1:1 pixels.
 
@@ -653,6 +680,9 @@ def _savefig_rgb_grid(
       - default: vertical strip on the right (``cb_frac`` of figure width)
       - ``colorbar_pixel_rect=(x0, y0, w, h)``: place inside that image rectangle
         (origin at top-left of ``grid_rgb``); no side strip is added.
+
+    ``panel_labels`` is a list of dicts with ``letter``, ``title``, and
+    ``rect=(x0, y0, w, h)`` in image pixels (origin at top-left of the grid).
 
     ``edge_pad`` is white margin in pixels around the whole figure (not per panel).
     """
@@ -744,11 +774,73 @@ def _savefig_rgb_grid(
                 cax_rect=cax_rect,
             )
 
+    if panel_labels:
+        _draw_panel_labels(
+            fig,
+            panel_labels,
+            gw=gw,
+            gh=gh,
+            brain_left=brain_left,
+            brain_bottom=brain_bottom,
+            brain_width=brain_width,
+            brain_height=brain_height,
+            total_w=total_w,
+        )
+
     if save_file is not None:
         plt.savefig(save_file, dpi=fig_dpi, facecolor="white")
         filename, _ = os.path.splitext(save_file)
         plt.savefig(filename + ".svg", transparent=False, dpi=fig_dpi, facecolor="white")
     return fig
+
+
+def _helvetica(weight="normal", size=14):
+    return FontProperties(family="Helvetica", weight=weight, size=size)
+
+
+def _draw_panel_labels(
+    fig,
+    labels,
+    *,
+    gw,
+    gh,
+    brain_left,
+    brain_bottom,
+    brain_width,
+    brain_height,
+    total_w,
+):
+    """Draw 'a  Title' labels in Helvetica inside image-pixel rects."""
+    letter_fp = _helvetica(weight="bold", size=18)
+    title_fp = _helvetica(weight="normal", size=16)
+    letter_gap = 22.0 / max(total_w, 1.0)
+    for lab in labels:
+        x0, y0, rw, rh = [float(v) for v in lab["rect"]]
+        if rh <= 0 or rw <= 0:
+            continue
+        left = brain_left + ((x0 + 8.0) / gw) * brain_width
+        bottom = brain_bottom + ((gh - (y0 + rh)) / gh) * brain_height
+        height = (rh / gh) * brain_height
+        x = left
+        y = bottom + 0.35 * height
+        fig.text(
+            x,
+            y,
+            lab.get("letter", ""),
+            fontproperties=letter_fp,
+            ha="left",
+            va="center",
+            color="black",
+        )
+        fig.text(
+            x + letter_gap,
+            y,
+            lab.get("title", ""),
+            fontproperties=title_fp,
+            ha="left",
+            va="center",
+            color="black",
+        )
 
 
 def _add_plot_colorbar(

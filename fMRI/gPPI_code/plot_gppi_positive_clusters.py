@@ -296,8 +296,13 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         # on-screen outline weight matched when figures are viewed at similar size.
         outline_linewidth=0.35,
     )
-    grid, bl_rect = _compose_2x2_corner_empty(
-        panels[0], panels[1], panels[2], gap_x=50, gap_y=50
+    grid, layout = _compose_2x2_corner_empty(
+        panels[0],
+        panels[1],
+        panels[2],
+        gap_x=50,
+        gap_y=50,
+        label_h=90,
     )
     _savefig_rgb_grid(
         grid,
@@ -307,7 +312,19 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         colorbar_specs=specs,
         colorbar_title_position="top",
         cb_frac=0.0,
-        colorbar_pixel_rect=bl_rect,
+        colorbar_pixel_rect=layout["bl"],
+        panel_labels=[
+            {
+                "letter": "a",
+                "title": "AT-seen-no-go FFA",
+                "rect": layout["a"],
+            },
+            {
+                "letter": "b",
+                "title": "dAT-seen FFA",
+                "rect": layout["b"],
+            },
+        ],
     )
     plt_close()
 
