@@ -14,8 +14,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import os
 import sys
+from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 
 import matplotlib
@@ -29,8 +32,16 @@ CODE_DIR = Path(__file__).resolve().parent
 CODE_ROOT = CODE_DIR.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_DIR))
+sys.path.insert(0, str(CODE_DIR / "dAT-seen"))
 
 from demo_paths import BIDS_ROOT as _DP_BIDS  # noqa: E402
+from roi_definitions import (  # noqa: E402
+    GNW_roi_list,
+    IIT_excluded_roi_list,
+    IIT_extended_roi_list,
+    IIT_roi_list,
+    roi_list,
+)
 from surface_plot import (  # noqa: E402
     VIEW_STRINGS,
     _as_cmap,
@@ -48,6 +59,89 @@ TASK_FOR = {"dAT-seen": "VG", "AT-seen-no-go": "Replay", "AT-seen-go": "Replay"}
 DEFAULT_SEED = "FFA"
 
 Z_CMAP = "Reds"
+
+# Destrieux et al. 2010 Table 1 long names (FreeSurfer aparc.a2009s).
+ROI_LONG_NAMES = {
+    "G_and_S_cingul-Ant": (
+        "Anterior part of the cingulate gyrus and sulcus (ACC)"
+    ),
+    "G_and_S_cingul-Mid-Ant": (
+        "Middle-anterior part of the cingulate gyrus and sulcus (aMCC)"
+    ),
+    "G_and_S_cingul-Mid-Post": (
+        "Middle-posterior part of the cingulate gyrus and sulcus (pMCC)"
+    ),
+    "G_and_S_occipital_inf": "Inferior occipital gyrus (O3) and sulcus",
+    "G_cuneus": "Cuneus (O6)",
+    "G_front_inf-Opercular": "Opercular part of the inferior frontal gyrus",
+    "G_front_inf-Orbital": "Orbital part of the inferior frontal gyrus",
+    "G_front_inf-Triangul": "Triangular part of the inferior frontal gyrus",
+    "G_front_middle": "Middle frontal gyrus (F2)",
+    "G_oc-temp_lat-fusifor": (
+        "Lateral occipito-temporal gyrus (fusiform gyrus, O4-T4)"
+    ),
+    "G_oc-temp_med-Lingual": (
+        "Lingual gyrus, lingual part of the medial occipito-temporal gyrus (O5)"
+    ),
+    "G_oc-temp_med-Parahip": (
+        "Parahippocampal gyrus, parahippocampal part of the medial "
+        "occipito-temporal gyrus (T5)"
+    ),
+    "G_occipital_middle": "Middle occipital gyrus (O2, lateral occipital gyrus)",
+    "G_occipital_sup": "Superior occipital gyrus (O1)",
+    "G_orbital": "Orbital gyri",
+    "G_pariet_inf-Angular": "Angular gyrus",
+    "G_pariet_inf-Supramar": "Supramarginal gyrus",
+    "G_precentral": "Precentral gyrus",
+    "G_temp_sup-Lateral": "Lateral aspect of the superior temporal gyrus",
+    "G_temp_sup-Plan_tempo": (
+        "Planum temporale or temporal plane of the superior temporal gyrus"
+    ),
+    "G_temporal_inf": "Inferior temporal gyrus (T3)",
+    "G_temporal_middle": "Middle temporal gyrus (T2)",
+    "Lat_Fis-ant-Horizont": (
+        "Horizontal ramus of the anterior segment of the lateral sulcus "
+        "(or fissure)"
+    ),
+    "Lat_Fis-ant-Vertical": (
+        "Vertical ramus of the anterior segment of the lateral sulcus "
+        "(or fissure)"
+    ),
+    "Pole_occipital": "Occipital pole",
+    "Pole_temporal": "Temporal pole",
+    "S_calcarine": "Calcarine sulcus",
+    "S_front_inf": "Inferior frontal sulcus",
+    "S_front_middle": "Middle frontal sulcus",
+    "S_front_sup": "Superior frontal sulcus",
+    "S_interm_prim-Jensen": "Sulcus intermedius primus (of Jensen)",
+    "S_intrapariet_and_P_trans": (
+        "Intraparietal sulcus (interparietal sulcus) and transverse parietal "
+        "sulci"
+    ),
+    "S_oc-temp_lat": "Lateral occipito-temporal sulcus",
+    "S_oc_middle_and_Lunatus": "Middle occipital sulcus and lunatus sulcus",
+    "S_oc_sup_and_transversal": (
+        "Superior occipital sulcus and transverse occipital sulcus"
+    ),
+    "S_occipital_ant": (
+        "Anterior occipital sulcus and preoccipital notch "
+        "(temporo-occipital incisure)"
+    ),
+    "S_precentral-inf-part": "Inferior part of the precentral sulcus",
+    "S_temporal_inf": "Inferior temporal sulcus",
+    "S_temporal_sup": "Superior temporal sulcus (parallel sulcus)",
+    "G_and_S_frontomargin": "Fronto-marginal gyrus (of Wernicke) and sulcus",
+    "G_and_S_transv_frontopol": "Transverse frontopolar gyri and sulci",
+    "G_front_sup": "Superior frontal gyrus (F1)",
+    "G_rectus": "Straight gyrus (gyrus rectus)",
+    "G_subcallosal": "Subcallosal area, subcallosal gyrus",
+    "S_orbital_lateral": "Lateral orbital sulcus",
+    "S_orbital_med-olfact": "Medial orbital sulcus (olfactory sulcus)",
+    "S_orbital-H_Shaped": "Orbital sulci (H-shaped sulci)",
+    "S_suborbital": (
+        "Suborbital sulcus (sulcus rostrales, supraorbital sulcus)"
+    ),
+}
 
 GFEAT_GLOB = (
     "N*_ses-V2_task-{task}_analysis-3rdGLM_PPI_{seed}-MNI152NLin2009cAsym_desc-cope4.gfeat"
@@ -281,6 +375,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
     vmax: float,
     subjects_dir: Path,
     dpi: int = 300,
+    seed: str = DEFAULT_SEED,
 ) -> None:
     """2×2: AT-seen-no-go medials on top; colorbar BL; dAT-seen lh lateral BR."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
@@ -327,6 +422,431 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         ],
     )
     plt_close()
+    write_2x2_legend(
+        save_file,
+        seed=seed,
+        vmin=vmin,
+        vmax=vmax,
+        nifti_nogo=nifti_nogo,
+        nifti_dat=nifti_dat,
+    )
+
+
+def _masks_dir() -> Path:
+    return Path(
+        os.environ.get(
+            "MASKS_PATH",
+            str(BIDS_ROOT / "derivatives" / "masks" / "ICBM2009c_asym_nlin"),
+        )
+    )
+
+
+def _find_mask(roi: str, masks_dir: Path) -> Path | None:
+    preferred = sorted(masks_dir.glob(f"*bh_{roi}_space-*.nii.gz"))
+    if preferred:
+        return preferred[0]
+    matches = []
+    for p in masks_dir.glob("*.nii.gz"):
+        stem = p.name
+        if f"_{roi}_" in stem or stem.startswith(f"{roi}_") or f"_{roi}." in stem:
+            matches.append(p)
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        bh = [m for m in matches if "_bh_" in m.name]
+        return sorted(bh or matches)[0]
+    return None
+
+
+def _roi_membership_heading(roi: str) -> str:
+    bits = []
+    if roi in GNW_roi_list:
+        bits.append("GNW")
+    if roi in IIT_roi_list:
+        bits.append("IIT (also in IIT-extended)")
+    elif roi in IIT_extended_roi_list:
+        bits.append("IIT-extended only (not in IIT)")
+    if roi in IIT_excluded_roi_list:
+        bits.append("IIT-excluded")
+    return "; ".join(bits) if bits else "none of GNW / IIT / IIT-extended"
+
+
+def _roi_summary_csv_candidates(condition: str, seed: str) -> list[Path]:
+    native = f"{seed}_thresh_zstat1_roi_summary.csv"
+    fetched = f"{condition}_{seed}_thresh_pref_gt_nonpref_roi_summary.csv"
+    roots = [
+        BIDS_ROOT / "derivatives" / "gppi" / condition,
+        CODE_ROOT / "derivatives" / condition,
+        CODE_ROOT / "derivatives" / "gppi" / condition,
+    ]
+    out: list[Path] = []
+    for root in roots:
+        out.append(root / native)
+        out.append(root / "14_freq_tables" / fetched)
+        out.append(root / fetched)
+    return out
+
+
+def _hits_from_roi_csv(path: Path) -> tuple[list[tuple[str, int]], int | None]:
+    hits: list[tuple[str, int]] = []
+    n_mask: int | None = None
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            roi = (row.get("roi") or "").strip()
+            try:
+                n_sig = int(float(row.get("n_sig") or 0))
+            except ValueError:
+                continue
+            if roi == "analysis_mask":
+                n_mask = n_sig
+                continue
+            if n_sig > 0:
+                hits.append((roi, n_sig))
+    return hits, n_mask
+
+
+def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
+    if not nifti.is_file():
+        return [], None
+    data = np.asanyarray(nib.load(str(nifti)).get_fdata())
+    sig = np.isfinite(data) & (data != 0)
+    n_mask = int(np.sum(sig))
+    masks_dir = _masks_dir()
+    if not masks_dir.is_dir():
+        return [], None
+    hits: list[tuple[str, int]] = []
+    n_checked = 0
+    for roi in roi_list:
+        mask_path = _find_mask(roi, masks_dir)
+        if mask_path is None:
+            continue
+        mask = np.asanyarray(nib.load(str(mask_path)).get_fdata()) != 0
+        if mask.shape != sig.shape:
+            continue
+        n_checked += 1
+        n_sig = int(np.sum(mask & sig))
+        if n_sig > 0:
+            hits.append((roi, n_sig))
+    if n_checked == 0:
+        return [], None
+    return hits, n_mask
+
+
+def cluster_roi_hits(
+    condition: str, seed: str, nifti: Path
+) -> tuple[list[tuple[str, int]], int | None]:
+    for path in _roi_summary_csv_candidates(condition, seed):
+        if path.is_file():
+            return _hits_from_roi_csv(path)
+    return _hits_from_nifti(nifti)
+
+
+def _roi_display_name(roi: str) -> str:
+    return ROI_LONG_NAMES.get(roi, roi)
+
+
+def _join_roi_names(names: list[str]) -> str:
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return "; ".join(names[:-1]) + f"; and {names[-1]}"
+
+
+def format_cluster_roi_sentence(
+    hits: list[tuple[str, int]], n_mask: int | None
+) -> str:
+    if not hits:
+        if n_mask is None:
+            return (
+                "ROI membership could not be determined (missing step-14 ROI "
+                "table and masks)."
+            )
+        if n_mask == 0:
+            return "No cluster voxels in the map."
+        return (
+            "Cluster voxels fall outside the GNW, IIT, and IIT-extended "
+            "ROI lists."
+        )
+
+    grouped: OrderedDict[str, list[str]] = OrderedDict()
+    for roi, _n in hits:
+        grouped.setdefault(_roi_membership_heading(roi), []).append(
+            _roi_display_name(roi)
+        )
+
+    parts = [
+        f"{heading}: {_join_roi_names(rois)}"
+        for heading, rois in grouped.items()
+    ]
+    sentence = "Clusters overlap " + ". ".join(parts) + "."
+    n_assigned = sum(n for _, n in hits)
+    if n_mask is not None and n_mask > n_assigned:
+        sentence += " Additional cluster voxels lie outside these ROI lists."
+    return sentence
+
+
+def _voxel_volume_mm3(img) -> float:
+    zooms = img.header.get_zooms()[:3]
+    return float(abs(zooms[0] * zooms[1] * zooms[2]))
+
+
+def _fmt_cluster_p(p: float) -> str:
+    if p < 0.001:
+        return "p < 0.001"
+    return f"p = {p:.3f}"
+
+
+def _col_idx(cols: list[str], exact: str) -> int | None:
+    want = exact.strip().lower()
+    for i, c in enumerate(cols):
+        if c.strip().lower() == want:
+            return i
+    return None
+
+
+def _zmax_xyz_cols(cols: list[str]) -> tuple[int | None, int | None, int | None, bool]:
+    names = [c.strip().lower() for c in cols]
+    xyz: list[int | None] = [None, None, None]
+    in_mm = False
+    for i, name in enumerate(names):
+        if not name.startswith("z-max "):
+            continue
+        if "(mm)" in name:
+            in_mm = True
+        if " x " in f" {name} " or name.startswith("z-max x"):
+            xyz[0] = i
+        elif name.startswith("z-max y"):
+            xyz[1] = i
+        elif name.startswith("z-max z"):
+            xyz[2] = i
+    return xyz[0], xyz[1], xyz[2], in_mm
+
+
+def _parse_feat_cluster_table(path: Path) -> list[dict]:
+    lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if not lines:
+        return []
+    delim = "\t" if "\t" in lines[0] else None
+    if delim is None:
+        return []
+    cols = [c.strip() for c in lines[0].split("\t")]
+    i_idx = _col_idx(cols, "Cluster Index")
+    i_k = _col_idx(cols, "Voxels")
+    i_p = _col_idx(cols, "P")
+    i_z = _col_idx(cols, "Z-MAX")
+    i_x, i_y, i_zcoord, in_mm = _zmax_xyz_cols(cols)
+    if None in (i_k, i_z, i_x, i_y, i_zcoord):
+        return []
+    out: list[dict] = []
+    for line in lines[1:]:
+        row = [c.strip() for c in line.split("\t")]
+        if len(row) <= max(i_k, i_z, i_x, i_y, i_zcoord):
+            continue
+        try:
+            k = int(float(row[i_k]))
+            zmax = float(row[i_z])
+            xyz = (
+                float(row[i_x]),
+                float(row[i_y]),
+                float(row[i_zcoord]),
+            )
+        except ValueError:
+            continue
+        rec: dict = {
+            "index": int(float(row[i_idx])) if i_idx is not None else len(out) + 1,
+            "n_voxels": k,
+            "zmax": zmax,
+            "xyz": xyz,
+            "xyz_is_mm": in_mm,
+            "p": None,
+        }
+        if i_p is not None and i_p < len(row) and row[i_p] != "":
+            try:
+                rec["p"] = float(row[i_p])
+            except ValueError:
+                pass
+        out.append(rec)
+    return out
+
+
+def _clusters_from_mask(nifti: Path, z: np.ndarray) -> list[dict]:
+    mask_path = nifti.parent / "cluster_mask_zstat1.nii.gz"
+    if mask_path.is_file():
+        labels = np.rint(
+            np.asanyarray(nib.load(str(mask_path)).get_fdata())
+        ).astype(np.int32)
+        ids = [int(v) for v in np.unique(labels) if v > 0]
+    else:
+        sig = np.isfinite(z) & (z != 0)
+        if not np.any(sig):
+            return []
+        labels = sig.astype(np.int32)
+        ids = [1]
+    out: list[dict] = []
+    for cid in ids:
+        sel = labels == cid
+        k = int(np.sum(sel))
+        if k == 0:
+            continue
+        z_sel = np.where(sel, z, -np.inf)
+        flat = int(np.argmax(z_sel))
+        ijk = tuple(int(v) for v in np.unravel_index(flat, z.shape))
+        out.append(
+            {
+                "index": cid,
+                "n_voxels": k,
+                "zmax": float(z[ijk]),
+                "xyz": (float(ijk[0]), float(ijk[1]), float(ijk[2])),
+                "xyz_is_mm": False,
+                "p": None,
+            }
+        )
+    out.sort(key=lambda r: (-r["n_voxels"], r["index"]))
+    return out
+
+
+@lru_cache(maxsize=2)
+def _load_roi_masks(ref_shape: tuple[int, ...]) -> list[tuple[str, np.ndarray]]:
+    masks_dir = _masks_dir()
+    if not masks_dir.is_dir():
+        return []
+    out: list[tuple[str, np.ndarray]] = []
+    for roi in roi_list:
+        path = _find_mask(roi, masks_dir)
+        if path is None:
+            continue
+        mask = np.asanyarray(nib.load(str(path)).get_fdata()) != 0
+        if mask.shape == ref_shape:
+            out.append((roi, mask))
+    return out
+
+
+def _peak_roi_at(
+    ijk: tuple[int, int, int], roi_masks: list[tuple[str, np.ndarray]]
+) -> str | None:
+    i, j, k = ijk
+    for roi, mask in roi_masks:
+        shape = mask.shape
+        if 0 <= i < shape[0] and 0 <= j < shape[1] and 0 <= k < shape[2]:
+            if mask[i, j, k]:
+                return roi
+    return None
+
+
+def feat_clusters(nifti: Path) -> list[dict]:
+    """Cluster size, GRF p, peak z/MNI, and peak ROI from a FEAT thresh map."""
+    if not nifti.is_file():
+        return []
+    z_img = nib.load(str(nifti))
+    z = np.asanyarray(z_img.get_fdata(), dtype=np.float64)
+    vol = _voxel_volume_mm3(z_img)
+    affine = z_img.affine
+    table = nifti.parent / "cluster_zstat1.txt"
+    raw = _parse_feat_cluster_table(table) if table.is_file() else []
+    if not raw:
+        raw = _clusters_from_mask(nifti, z)
+    roi_masks = _load_roi_masks(tuple(int(s) for s in z.shape))
+    out: list[dict] = []
+    for rec in raw:
+        x, y, zz = rec["xyz"]
+        if rec["xyz_is_mm"]:
+            mni = (x, y, zz)
+            ijk = tuple(
+                int(round(v))
+                for v in nib.affines.apply_affine(np.linalg.inv(affine), mni)
+            )
+        else:
+            ijk = (int(round(x)), int(round(y)), int(round(zz)))
+            mni = tuple(float(v) for v in nib.affines.apply_affine(affine, ijk))
+        out.append(
+            {
+                "index": rec["index"],
+                "n_voxels": rec["n_voxels"],
+                "mm3": rec["n_voxels"] * vol,
+                "p": rec["p"],
+                "zmax": rec["zmax"],
+                "mni": mni,
+                "peak_label": _peak_roi_at(ijk, roi_masks),
+            }
+        )
+    return out
+
+
+def _format_one_cluster(c: dict) -> str:
+    x, y, zz = c["mni"]
+    text = (
+        f"k = {c['n_voxels']} voxels ({c['mm3']:.0f} mm³)"
+    )
+    if c["p"] is not None:
+        text += f"; {_fmt_cluster_p(c['p'])}"
+    text += (
+        f"; peak z = {c['zmax']:.2f} at MNI ({x:.0f}, {y:.0f}, {zz:.0f})"
+    )
+    if c["peak_label"]:
+        text += f" in {_roi_display_name(c['peak_label'])}"
+    else:
+        text += "; peak outside the listed ROIs"
+    return text
+
+
+def format_cluster_stats_clause(clusters: list[dict]) -> str:
+    n = len(clusters)
+    if n == 0:
+        return "no clusters."
+    noun = "1 cluster" if n == 1 else f"{n} clusters"
+    bits = [_format_one_cluster(c) for c in clusters]
+    if n == 1:
+        return f"{noun}: {bits[0]}."
+    numbered = []
+    for c, bit in zip(clusters, bits):
+        numbered.append(f"Cluster {c['index']}: {bit}.")
+    return f"{noun}. " + " ".join(numbered)
+
+
+def format_cluster_stats_paragraph(
+    nifti_nogo: Path, nifti_dat: Path
+) -> str:
+    return (
+        "Cluster statistics (GRF FWE). "
+        f"(a) {format_cluster_stats_clause(feat_clusters(nifti_nogo))} "
+        f"(b) {format_cluster_stats_clause(feat_clusters(nifti_dat))}"
+    )
+
+
+def write_2x2_legend(
+    save_file: Path,
+    *,
+    seed: str,
+    vmin: float,
+    vmax: float,
+    nifti_nogo: Path,
+    nifti_dat: Path,
+) -> None:
+    """Write a figure legend next to the 2×2 PNG/PDF/SVG."""
+    nogo_hits, nogo_n = cluster_roi_hits("AT-seen-no-go", seed, nifti_nogo)
+    dat_hits, dat_n = cluster_roi_hits("dAT-seen", seed, nifti_dat)
+    dest = save_file.with_suffix(".txt")
+    text = (
+        f"Positive cluster-corrected gPPI connectivity from the {seed} seed "
+        "(preferred > non-preferred; cope 4). Maps are group-level "
+        "thresh_zstat1 (cluster-forming z >= 3.1, cluster p < 0.05), shown on "
+        f"inflated fsaverage surfaces. Color scale: z = {vmin:.1f}–{vmax:.1f}. "
+        "Black outlines mark cluster boundaries. ROI lists are GNW, IIT "
+        "(core), and IIT-extended from roi_definitions.py.\n"
+        "\n"
+        f"(a) AT-seen-no-go {seed}. Left and right hemisphere medial views. "
+        f"{format_cluster_roi_sentence(nogo_hits, nogo_n)}\n"
+        f"(b) dAT-seen {seed}. Left hemisphere lateral view. "
+        f"{format_cluster_roi_sentence(dat_hits, dat_n)}\n"
+        "\n"
+        f"{format_cluster_stats_paragraph(nifti_nogo, nifti_dat)}\n"
+    )
+    dest.write_text(text, encoding="utf-8")
+    print(f">> {dest.name}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -436,6 +956,7 @@ def main() -> int:
         vmin=args.vmin,
         vmax=args.vmax,
         subjects_dir=subjects_dir,
+        seed=seed,
     )
 
     print(f">> wrote figures under {out_dir}")
