@@ -686,6 +686,15 @@ def _savefig_rgb_grid(
 
     ``edge_pad`` is white margin in pixels around the whole figure (not per panel).
     """
+    # Keep labels/ticks as Helvetica text in PDF/SVG (not paths, not bold).
+    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.sans-serif"] = ["Helvetica", "Arial", "DejaVu Sans"]
+    plt.rcParams["font.weight"] = "normal"
+    plt.rcParams["pdf.fonttype"] = 42
+    plt.rcParams["ps.fonttype"] = 42
+    plt.rcParams["pdf.use14corefonts"] = True
+    plt.rcParams["svg.fonttype"] = "none"
+
     grid_rgb = np.ascontiguousarray(grid_rgb[:, :, :3])
     gh, gw = grid_rgb.shape[:2]
     use_cb = bool(colorbar and colorbar_specs)
@@ -790,12 +799,14 @@ def _savefig_rgb_grid(
     if save_file is not None:
         plt.savefig(save_file, dpi=fig_dpi, facecolor="white")
         filename, _ = os.path.splitext(save_file)
-        plt.savefig(filename + ".svg", transparent=False, dpi=fig_dpi, facecolor="white")
+        kw = dict(dpi=fig_dpi, facecolor="white", transparent=False)
+        plt.savefig(filename + ".svg", **kw)
+        plt.savefig(filename + ".pdf", **kw)
     return fig
 
 
-def _helvetica(weight="normal", size=14):
-    return FontProperties(family="Helvetica", weight=weight, size=size)
+def _helvetica(size=14):
+    return FontProperties(family="Helvetica", weight="normal", size=size)
 
 
 def _draw_panel_labels(
@@ -810,10 +821,9 @@ def _draw_panel_labels(
     brain_height,
     total_w,
 ):
-    """Draw 'a  Title' labels in Helvetica inside image-pixel rects."""
-    letter_fp = _helvetica(weight="bold", size=18)
-    title_fp = _helvetica(weight="normal", size=16)
-    letter_gap = 22.0 / max(total_w, 1.0)
+    """Draw 'a  Title' labels as one Helvetica text object (not bold, not paths)."""
+    fp = _helvetica(size=16)
+    _ = total_w
     for lab in labels:
         x0, y0, rw, rh = [float(v) for v in lab["rect"]]
         if rh <= 0 or rw <= 0:
@@ -821,22 +831,14 @@ def _draw_panel_labels(
         left = brain_left + ((x0 + 8.0) / gw) * brain_width
         bottom = brain_bottom + ((gh - (y0 + rh)) / gh) * brain_height
         height = (rh / gh) * brain_height
-        x = left
-        y = bottom + 0.35 * height
+        letter = str(lab.get("letter", "")).strip()
+        title = str(lab.get("title", "")).strip()
+        text = f"{letter}  {title}".strip()
         fig.text(
-            x,
-            y,
-            lab.get("letter", ""),
-            fontproperties=letter_fp,
-            ha="left",
-            va="center",
-            color="black",
-        )
-        fig.text(
-            x + letter_gap,
-            y,
-            lab.get("title", ""),
-            fontproperties=title_fp,
+            left,
+            bottom + 0.35 * height,
+            text,
+            fontproperties=fp,
             ha="left",
             va="center",
             color="black",
@@ -874,7 +876,7 @@ def _add_plot_colorbar(
             orientation="vertical",
         )
         cb.ax.tick_params(size=0, labelsize=8)
-        cb.ax.set_yticklabels([str(int(t)) for t in ticks])
+        cb.ax.set_yticklabels([str(int(t)) for t in ticks], fontproperties=_helvetica(8))
     else:
         norm = Normalize(vmin=vmin, vmax=vmax)
         bounds = np.linspace(vmin, vmax, max(our_cmap.N, 2))
@@ -890,13 +892,14 @@ def _add_plot_colorbar(
             orientation="vertical",
         )
         cb.ax.tick_params(size=0, labelsize=8)
-        cb.ax.set_yticklabels([f"{t:.2f}" for t in ticks])
+        cb.ax.set_yticklabels([f"{t:.2f}" for t in ticks], fontproperties=_helvetica(8))
+    title_fp = _helvetica(10)
     if colorbar_title_position == "top":
-        cb.ax.set_title(colorbar_title, fontsize=10)
+        cb.ax.set_title(colorbar_title, fontproperties=title_fp)
     elif colorbar_title_position == "right":
-        cb.ax.set_ylabel(colorbar_title, fontsize=10, rotation=270)
+        cb.ax.set_ylabel(colorbar_title, fontproperties=title_fp, rotation=270)
     elif colorbar_title_position == "left":
-        cb.ax.set_ylabel(colorbar_title, fontsize=10)
+        cb.ax.set_ylabel(colorbar_title, fontproperties=title_fp)
         cb.ax.yaxis.set_label_position("left")
     return cb
 
