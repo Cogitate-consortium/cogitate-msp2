@@ -198,6 +198,9 @@ ROI_LONG_NAMES = {
     "S_temporal_transverse": "Transverse temporal sulcus",
 }
 DESTRIEUX_ROIS = tuple(ROI_LONG_NAMES)
+THEORY_ROIS = frozenset(GNW_roi_list).union(
+    IIT_roi_list, IIT_extended_roi_list, IIT_excluded_roi_list
+)
 DESTRIEUX_URL = (
     "https://raw.githubusercontent.com/canlab/Neuroimaging_Pattern_Masks/"
     "master/Atlases_and_parcellations/2009_destrieux/"
@@ -808,7 +811,7 @@ def cluster_roi_hits(
 def outside_study_mask_parcels(
     nifti: Path, atlas
 ) -> dict[int, int] | None:
-    """Destrieux parcels of cluster voxels not covered by any study ROI mask."""
+    """CANlab labels outside the study mask union; 0 denotes unlabeled voxels."""
     if atlas is None or not nifti.is_file():
         return None
     image = nib.load(str(nifti))
@@ -818,16 +821,17 @@ def outside_study_mask_parcels(
         return {}
     covered = _study_mask_union(image)
     if covered is None:
-        leftover = sig
-    else:
-        leftover = sig & ~covered
+        # A step-14 summary alone cannot identify which voxels are outside.
+        return None
+    leftover = sig & ~covered
     if not np.any(leftover):
         return {}
     volume = np.asarray(
         resample_from_to(atlas, (image.shape, image.affine), order=0).dataobj,
         dtype=np.uint8,
     )
-    return _label_counts(volume[leftover])
+    ids, counts = np.unique(volume[leftover], return_counts=True)
+    return dict(zip(ids.tolist(), counts.tolist()))
 
 
 def _parcel_label(short: str, long_name: str, atlas: str, rid: int) -> str:
@@ -849,20 +853,26 @@ def _join_roi_names(names: list[str]) -> str:
     return "; ".join(names[:-1]) + f"; and {names[-1]}"
 
 
-def _format_outside_study_masks(outside: dict[int, int] | None) -> str:
-    if outside is None:
-        return (
-            " Additional cluster voxels lie outside the available study ROI masks."
-        )
-    if not outside:
-        return (
-            " Additional cluster voxels lie outside the available study ROI masks "
-            "and outside labeled Destrieux cortex."
-        )
-    return (
-        " Additional cluster voxels lie outside the available study ROI masks "
-        f"in {_format_cluster_roi_list(outside)}."
-    )
+def _format_outside_study_masks(outside: dict[int, int], listed: set[str]) -> str:
+    # The atlas and study masks can assign different boundaries to the same ROI.
+    # Keep those voxels in the accounting without listing the parcel twice.
+    excluded = THEORY_ROIS | listed
+    additional = {
+        rid: count for rid, count in outside.items()
+        if rid and DESTRIEUX_ROIS[rid - 1] not in excluded
+    }
+    unlabeled = outside.get(0, 0)
+    known = sum(outside.values()) - sum(additional.values()) - unlabeled
+    parts = []
+    if additional:
+        parts.append(_format_cluster_roi_list(additional))
+    if known:
+        parts.append(f"theory or previously listed parcels: {known}")
+    if unlabeled:
+        parts.append(f"unlabeled: {unlabeled}")
+    if not parts:
+        return ""
+    return "\nOutside the study ROI masks (CANlab voxel counts): " + "; ".join(parts) + "."
 
 
 def format_cluster_roi_sentence(
@@ -878,12 +888,9 @@ def format_cluster_roi_sentence(
             )
         if n_mask == 0:
             return "No cluster voxels in the map."
-        if outside:
-            return (
-                "No overlap with the available study ROI masks; cluster voxels "
-                f"fall in {_format_cluster_roi_list(outside)}."
-            )
-        return "No overlap with the available study ROI masks."
+        return "No overlap with the available study ROI masks." + _format_outside_study_masks(
+            outside or {}, set()
+        )
 
     grouped: OrderedDict[str, list[str]] = OrderedDict()
     for roi, _n in hits:
@@ -895,10 +902,11 @@ def format_cluster_roi_sentence(
         f"{heading}: {_join_roi_names(rois)}"
         for heading, rois in grouped.items()
     ]
-    sentence = "Clusters overlap " + ". ".join(parts) + "."
-    n_assigned = sum(n for _, n in hits)
-    if n_mask is not None and n_mask > n_assigned:
-        sentence += _format_outside_study_masks(outside)
+    sentence = "Clusters overlap " + ".\n".join(parts) + "."
+    if outside is not None:
+        sentence += _format_outside_study_masks(outside, {roi for roi, _ in hits})
+    elif n_mask is not None and n_mask > sum(n for _, n in hits):
+        sentence += "\nParcel labels outside the study ROI masks are unavailable."
     return sentence
 
 
@@ -1241,7 +1249,7 @@ def _format_cortical_peaks(clusters: list[dict]) -> str:
             zmax, mni, rid = cluster["cortical_peak"]
             detail = f"{_peak_location(zmax, mni)} in {_destrieux_label(rid)}"
         lines.append(f"Cluster {cluster['index']}: {detail}.")
-    return " ".join(lines)
+    return "\n".join(lines)
 
 
 def format_cluster_stats_clause(clusters: list[dict]) -> str:
@@ -1255,7 +1263,7 @@ def format_cluster_stats_clause(clusters: list[dict]) -> str:
     numbered = []
     for c, bit in zip(clusters, bits):
         numbered.append(f"Cluster {c['index']}: {bit}.")
-    return f"{noun}. " + " ".join(numbered)
+    return f"{noun}.\n" + "\n".join(numbered)
 
 
 def _format_cluster_roi_list(hits: dict[int, int] | None) -> str:
@@ -1332,28 +1340,30 @@ def write_2x2_legend(
     text = (
         "Cluster-corrected fMRI generalized psychophysiological interaction "
         f"(gPPI; {n_clause}) connectivity from the {seed} seed "
-        "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05). "
+        "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05).\n"
         "Black outlines mark cluster boundaries.\n"
         "\n"
         "Study ROI masks and theory membership.\n"
-        f"(a) AT-seen-no-go {seed}. "
+        f"(a) AT-seen-no-go {seed}.\n"
         f"{format_cluster_roi_sentence(nogo_hits, nogo_n, nogo_outside)}\n"
-        f"(b) dAT-seen {seed}. "
+        f"(b) dAT-seen {seed}.\n"
         f"{format_cluster_roi_sentence(dat_hits, dat_n, dat_outside)}\n"
         "\n"
-        "Whole-cluster FEAT statistics (GRF FWE). "
-        f"(a) {format_cluster_stats_clause(nogo)} "
-        f"(b) {format_cluster_stats_clause(dat)} {suit_note}\n"
+        "Whole-cluster FEAT statistics (GRF FWE).\n"
+        f"(a) {format_cluster_stats_clause(nogo)}\n"
+        f"(b) {format_cluster_stats_clause(dat)}\n"
+        f"{suit_note}\n"
         "\n"
         "Destrieux cortical peaks (highest z within each cluster's labeled cortical "
         "voxels; cluster sizes and corrected p-values above refer to the full clusters).\n"
         f"(a) {_format_cortical_peaks(nogo)}\n"
         f"(b) {_format_cortical_peaks(dat)}\n"
         "\n"
-        "Destrieux parcels by FEAT cluster (long name [short name, Table 1 ID]; hemispheres pooled). "
-        "Volume: CANlab MNI152NLin2009cAsym, nearest-neighbor on the FEAT grid. "
+        "Destrieux parcels by FEAT cluster (long name [short name, Table 1 ID]; hemispheres pooled).\n"
+        "Volume: CANlab MNI152NLin2009cAsym, nearest-neighbor on the FEAT grid.\n"
         "Surface: fsaverage aparc.a2009s, positive vertices after linear projection "
-        "onto both pial surfaces. Agreement compares parcel IDs, not counts.\n"
+        "onto both pial surfaces.\n"
+        "Agreement compares parcel IDs, not counts.\n"
         f"{format_cluster_destrieux_clause('a', nogo)}\n"
         f"{format_cluster_destrieux_clause('b', dat)}\n"
     )
