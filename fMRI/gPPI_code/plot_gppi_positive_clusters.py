@@ -729,8 +729,20 @@ def cluster_roi_hits(
     return [], None
 
 
+def _destrieux_id(roi: str) -> int | None:
+    try:
+        return DESTRIEUX_ROIS.index(roi) + 1
+    except ValueError:
+        return None
+
+
 def _roi_display_name(roi: str) -> str:
     return ROI_LONG_NAMES.get(roi, roi)
+
+
+def _roi_short_with_id(roi: str) -> str:
+    rid = _destrieux_id(roi)
+    return f"{roi} ({rid})" if rid is not None else roi
 
 
 def _join_roi_names(names: list[str]) -> str:
@@ -924,6 +936,39 @@ def _peak_roi_at(
     return None
 
 
+def _cluster_index_volume(nifti: Path, z: np.ndarray) -> np.ndarray:
+    """FEAT cluster-index map, or a single blob of all nonzero thresh voxels."""
+    mask_path = nifti.parent / "cluster_mask_zstat1.nii.gz"
+    if mask_path.is_file():
+        return np.rint(
+            np.asanyarray(nib.load(str(mask_path)).get_fdata())
+        ).astype(np.int32)
+    return (np.isfinite(z) & (z != 0)).astype(np.int32)
+
+
+def rois_by_cluster(nifti: Path) -> OrderedDict[int, list[tuple[str, int]]]:
+    """Destrieux parcels overlapping each FEAT cluster (short name, n voxels)."""
+    if not nifti.is_file():
+        return OrderedDict()
+    z = np.asanyarray(nib.load(str(nifti)).get_fdata(), dtype=np.float64)
+    labels = _cluster_index_volume(nifti, z)
+    ids = [int(v) for v in np.unique(labels) if v > 0]
+    if not ids:
+        return OrderedDict()
+    roi_masks = _load_roi_masks(tuple(int(s) for s in labels.shape))
+    out: OrderedDict[int, list[tuple[str, int]]] = OrderedDict()
+    for cid in sorted(ids, reverse=True):
+        sel = labels == cid
+        hits = [
+            (roi, int(np.sum(mask & sel)))
+            for roi, mask in roi_masks
+            if np.any(mask & sel)
+        ]
+        hits.sort(key=lambda item: (-item[1], item[0]))
+        out[cid] = hits
+    return out
+
+
 def feat_clusters(nifti: Path) -> list[dict]:
     """Cluster size, GRF p, peak z/MNI, and peak ROI from a FEAT thresh map."""
     if not nifti.is_file():
@@ -1011,6 +1056,37 @@ def format_cluster_stats_paragraph(
     )
 
 
+def _format_cluster_roi_list(hits: list[tuple[str, int]]) -> str:
+    if not hits:
+        return "no Destrieux cortical parcels"
+    return ", ".join(_roi_short_with_id(roi) for roi, _n in hits)
+
+
+def format_cluster_destrieux_clause(
+    by_cluster: OrderedDict[int, list[tuple[str, int]]]
+) -> str:
+    if not by_cluster:
+        return "no clusters."
+    if len(by_cluster) == 1:
+        cid, hits = next(iter(by_cluster.items()))
+        return f"Cluster {cid}: {_format_cluster_roi_list(hits)}."
+    parts = [
+        f"Cluster {cid}: {_format_cluster_roi_list(hits)}"
+        for cid, hits in by_cluster.items()
+    ]
+    return " ".join(f"{part}." for part in parts)
+
+
+def format_cluster_destrieux_paragraph(
+    nifti_nogo: Path, nifti_dat: Path
+) -> str:
+    return (
+        "Destrieux parcels by cluster (short name, Table 1 ID). "
+        f"(a) {format_cluster_destrieux_clause(rois_by_cluster(nifti_nogo))} "
+        f"(b) {format_cluster_destrieux_clause(rois_by_cluster(nifti_dat))}"
+    )
+
+
 def write_2x2_legend(
     save_file: Path,
     *,
@@ -1040,6 +1116,8 @@ def write_2x2_legend(
         f"{format_cluster_roi_sentence(dat_hits, dat_n)}\n"
         "\n"
         f"{format_cluster_stats_paragraph(nifti_nogo, nifti_dat)}\n"
+        "\n"
+        f"{format_cluster_destrieux_paragraph(nifti_nogo, nifti_dat)}\n"
     )
     dest.write_text(text, encoding="utf-8")
     print(f">> {dest.name}  {n_clause}")
