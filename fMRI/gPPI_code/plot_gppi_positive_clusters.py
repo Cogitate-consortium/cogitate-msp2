@@ -5,7 +5,7 @@ Positive = 3rd-level thresh_zstat1 (pref > nonpref). Conditions with FFA
 clusters: dAT-seen and AT-seen-no-go. Maps come from the 3rd-level .gfeat.
 Writes a 2×2 layout (AT-seen-no-go medials on top, dAT-seen lh lateral
 bottom-right) and a separate ``_destrieux`` copy with cyan parcel borders
-from ``fsaverage/label/{lh,rh}.aparc.a2009s.annot``.
+from ``fsaverage/label/{lh,rh}.aparc.a2009s.annot`` and Destrieux Table 1 IDs.
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -61,7 +61,7 @@ DEFAULT_SEED = "FFA"
 
 Z_CMAP = "Reds"
 
-# Destrieux et al. 2010 Table 1 (FreeSurfer aparc.a2009s), all 74 cortical parcels.
+# Destrieux et al. 2010 Table 1: keep this order for cortical parcel IDs 1–74.
 ROI_LONG_NAMES = {
     "G_and_S_frontomargin": "Fronto-marginal gyrus (of Wernicke) and sulcus",
     "G_and_S_occipital_inf": "Inferior occipital gyrus (O3) and sulcus",
@@ -494,6 +494,22 @@ def plot_nogo_medial_dat_lh_lateral(
     plt_close()
 
 
+def _destrieux_vertex_ids(annot: Path) -> np.ndarray:
+    """Map annotation names to Table 1 IDs; FreeSurfer inserts Medial_wall at 42."""
+    labels, _, names = nib.freesurfer.read_annot(str(annot))
+    numbers = {roi: i for i, roi in enumerate(DESTRIEUX_ROIS, start=1)}
+    # Some annotation versions abbreviate "_and_" as "&".
+    lookup = np.zeros(len(names) + 1, dtype=np.uint8)
+    for index, name in enumerate(names):
+        roi = name.decode().replace("&", "_and_")
+        if roi in numbers:
+            lookup[index] = numbers[roi]
+        elif roi.lower() not in ("unknown", "medial_wall", "???"):
+            print(f"WARN: unrecognized Destrieux label {roi} in {annot}", file=sys.stderr)
+    # NiBabel uses -1 for unlabeled vertices; the last lookup entry stays zero.
+    return lookup[labels]
+
+
 def plot_nogo_medial_dat_lh_lateral_2x2(
     nifti_nogo: Path,
     nifti_dat: Path,
@@ -534,9 +550,9 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         if not annot.is_file():
             print(f"WARN: skipping Destrieux figure; missing {annot}", file=sys.stderr)
             return
-        parcel_labels[hemi], _, _ = nib.freesurfer.read_annot(str(annot))
+        parcel_labels[hemi] = _destrieux_vertex_ids(annot)
     outlined = save_file.with_name(f"{save_file.stem}_destrieux{save_file.suffix}")
-    print(f">> {outlined.name}  (cyan: Destrieux; black: clusters)")
+    print(f">> {outlined.name}  (cyan: Destrieux, IDs 1–74; black: clusters)")
     _save_2x2(meshes, specs, panel_dpi, outlined, seed, parcel_labels)
 
 

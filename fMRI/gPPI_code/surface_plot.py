@@ -224,7 +224,7 @@ VIEW_STRINGS = {
 
 
 def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
-    """Return (triangles_xy, face_rgba) for one view after shading and Z-sort."""
+    """Return projected triangles, shaded colors and their original face indices."""
     light = np.array([0, 0, 1, 1]) @ zrotate(view[0]) @ yrotate(view[1]) @ xrotate(
         view[2]
     )
@@ -240,7 +240,7 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     t = xy[faces]
     z_faces = -z[faces].mean(axis=1)
     zorder = np.argsort(z_faces)
-    return t[zorder, :], fcolor[zorder, :]
+    return t[zorder, :], fcolor[zorder, :], zorder
 
 
 def _visible_segments_xy(xy, z, segments, grid=384, z_slack=0.02):
@@ -306,6 +306,50 @@ def _parcel_segments_xy(vertices, faces, labels, view):
             centers = np.repeat(points.mean(axis=1), 3, axis=0)
             pieces.append(np.stack((mids.reshape(-1, 3), centers), axis=1))
     return _visible_segments_xy(xy, z, np.concatenate(pieces))
+
+
+def _draw_parcel_numbers(ax, collection, face_labels, colors):
+    """Place each visible atlas ID inside its parcel, favoring unpainted cortex."""
+    from matplotlib import patheffects
+    from scipy.ndimage import distance_transform_edt, find_objects
+
+    # Render an ID buffer in the exact same paint order as the inflated surface.
+    # Exclude triangles straddling a border so labels stay inside the outlines.
+    ids = face_labels[:, 0]
+    interior = np.all(face_labels == ids[:, None], axis=1)
+    encoded = np.zeros_like(colors)
+    encoded[:, 0] = np.where(interior, ids, 0) / 255.0
+    encoded[:, 1] = colors[:, 0] != colors[:, 1]  # colored overlay vs grey cortex
+    encoded[:, 3] = 1
+    collection.set_color(encoded)
+    fig = ax.figure
+    fig.canvas.draw()
+    pixels = np.asarray(fig.canvas.buffer_rgba())
+    parcel = np.where(pixels[:, :, 2] == 0, pixels[:, :, 0], 0)
+    overlay = pixels[:, :, 1] != 0
+    collection.set_color(colors)
+
+    for number, box in enumerate(find_objects(parcel), start=1):
+        if box is None:
+            continue
+        region = parcel[box] == number
+        # The largest inscribed circle works even for concave or split parcels.
+        for area in (region & ~overlay[box], region):
+            distance = distance_transform_edt(np.pad(area, 1))[1:-1, 1:-1]
+            row, col = np.unravel_index(distance.argmax(), distance.shape)
+            radius = distance[row, col] * 72 / fig.dpi
+            size = min(5.5, 1.3 * radius)
+            if size >= 2:
+                break
+        else:  # a sliver at the silhouette, too narrow for legible digits
+            continue
+        x = (box[1].start + col + 0.5) / parcel.shape[1]
+        y = 1 - (box[0].start + row + 0.5) / parcel.shape[0]
+        fig.text(
+            x, y, str(number),
+            ha="center", va="center", fontsize=size, color="white",
+            path_effects=[patheffects.withStroke(linewidth=0.6, foreground="black")],
+        )
 
 
 def _outline_segments_xy(
@@ -382,7 +426,7 @@ def _draw_mesh_view(
     outline_linewidth=0.55,
 ):
     """Draw one shaded mesh view into fig at rect = [left, bottom, width, height]."""
-    t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
+    t, c, _ = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
     ax = fig.add_axes(
         rect,
         xlim=[-1, +1],
@@ -470,14 +514,15 @@ def _render_mesh_panel_rgba(
 
     Uses the same non-antialiased PolyCollection as the single-hemi path so
     overlapping faces do not leave translucent AA fringe. Cluster outlines are
-    drawn over optional blue parcellation boundaries.
+    drawn over optional cyan parcellation boundaries. Positive vertex labels
+    identify numbered parcels; zero is reserved for unlabeled regions.
     """
     fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi, facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
     ax.set_xlim(-1, 1)
     ax.set_ylim(-0.55, 0.55)
     ax.set_facecolor("white")
-    t, c = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
+    t, c, order = _project_mesh(vertices, faces, face_colors, view, brain_alpha)
     c = np.asarray(c, dtype=np.float64).copy()
     c[:, 3] = 1.0
     collection = PolyCollection(
@@ -496,6 +541,7 @@ def _render_mesh_panel_rgba(
             color="#00c8f0",
             linewidth=0.28,
         )
+        _draw_parcel_numbers(ax, collection, np.asarray(parcel_labels)[faces[order]], c)
     _add_outline_lines(
         ax,
         _outline_segments_xy(vertices, faces, outline_edges, view),
