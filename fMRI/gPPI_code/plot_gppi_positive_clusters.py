@@ -909,10 +909,17 @@ def feat_clusters(nifti: Path) -> list[dict]:
     z = np.asanyarray(z_img.get_fdata(), dtype=np.float64)
     vol = _voxel_volume_mm3(z_img)
     affine = z_img.affine
-    table = nifti.parent / "cluster_zstat1.txt"
-    raw = _parse_feat_cluster_table(table) if table.is_file() else []
-    if not raw:
+    # Group FEAT writes the standard-space table; the index mask has no p-values.
+    for name in ("cluster_zstat1_std.txt", "cluster_zstat1.txt"):
+        table = nifti.parent / name
+        if table.is_file():
+            raw = _parse_feat_cluster_table(table)
+            if raw:
+                break
+    else:
         raw = _clusters_from_mask(nifti, z)
+    if any(rec["p"] is None for rec in raw):
+        print(f"WARN: missing cluster-corrected p-values in {nifti.parent}", file=sys.stderr)
     roi_masks = _load_roi_masks(tuple(int(s) for s in z.shape))
     out: list[dict] = []
     for rec in raw:
