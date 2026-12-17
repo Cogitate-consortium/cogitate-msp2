@@ -694,6 +694,28 @@ def _hits_from_roi_csv(path: Path) -> tuple[list[tuple[str, int]], int | None]:
     return hits, n_mask
 
 
+def _study_mask_union(image) -> np.ndarray | None:
+    """Boolean union of available Destrieux study masks on the FEAT grid."""
+    masks_dir = _masks_dir()
+    if not masks_dir.is_dir():
+        return None
+    covered = np.zeros(image.shape, dtype=bool)
+    n_checked = 0
+    for roi in DESTRIEUX_ROIS:
+        mask_path = _find_mask(roi, masks_dir)
+        if mask_path is None:
+            continue
+        mask_img = nib.load(str(mask_path))
+        if mask_img.shape != image.shape or not np.allclose(
+            mask_img.affine, image.affine
+        ):
+            print(f"WARN: skipping misaligned study mask {mask_path}", file=sys.stderr)
+            continue
+        covered |= mask_img.get_fdata() != 0
+        n_checked += 1
+    return covered if n_checked else None
+
+
 def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
     if not nifti.is_file():
         return [], None
@@ -737,6 +759,31 @@ def cluster_roi_hits(
     return [], None
 
 
+def outside_study_mask_parcels(
+    nifti: Path, atlas
+) -> dict[int, int] | None:
+    """Destrieux parcels of cluster voxels not covered by any study ROI mask."""
+    if atlas is None or not nifti.is_file():
+        return None
+    image = nib.load(str(nifti))
+    data = image.get_fdata()
+    sig = np.isfinite(data) & (data != 0)
+    if not np.any(sig):
+        return {}
+    covered = _study_mask_union(image)
+    if covered is None:
+        leftover = sig
+    else:
+        leftover = sig & ~covered
+    if not np.any(leftover):
+        return {}
+    volume = np.asarray(
+        resample_from_to(atlas, (image.shape, image.affine), order=0).dataobj,
+        dtype=np.uint8,
+    )
+    return _label_counts(volume[leftover])
+
+
 def _roi_display_name(roi: str) -> str:
     return ROI_LONG_NAMES.get(roi, roi)
 
@@ -751,8 +798,26 @@ def _join_roi_names(names: list[str]) -> str:
     return "; ".join(names[:-1]) + f"; and {names[-1]}"
 
 
+def _format_outside_study_masks(outside: dict[int, int] | None) -> str:
+    if outside is None:
+        return (
+            " Additional cluster voxels lie outside the available study ROI masks."
+        )
+    if not outside:
+        return (
+            " Additional cluster voxels lie outside the available study ROI masks "
+            "and outside labeled Destrieux cortex."
+        )
+    return (
+        " Additional cluster voxels lie outside the available study ROI masks "
+        f"in {_format_cluster_roi_list(outside)}."
+    )
+
+
 def format_cluster_roi_sentence(
-    hits: list[tuple[str, int]], n_mask: int | None
+    hits: list[tuple[str, int]],
+    n_mask: int | None,
+    outside: dict[int, int] | None = None,
 ) -> str:
     if not hits:
         if n_mask is None:
@@ -762,6 +827,11 @@ def format_cluster_roi_sentence(
             )
         if n_mask == 0:
             return "No cluster voxels in the map."
+        if outside:
+            return (
+                "No overlap with the available study ROI masks; cluster voxels "
+                f"fall in {_format_cluster_roi_list(outside)}."
+            )
         return "No overlap with the available study ROI masks."
 
     grouped: OrderedDict[str, list[str]] = OrderedDict()
@@ -777,9 +847,7 @@ def format_cluster_roi_sentence(
     sentence = "Clusters overlap " + ". ".join(parts) + "."
     n_assigned = sum(n for _, n in hits)
     if n_mask is not None and n_mask > n_assigned:
-        sentence += (
-            " Additional cluster voxels lie outside the available study ROI masks."
-        )
+        sentence += _format_outside_study_masks(outside)
     return sentence
 
 
@@ -1126,6 +1194,8 @@ def write_2x2_legend(
     nogo_hits, nogo_n = cluster_roi_hits("AT-seen-no-go", seed, nifti_nogo)
     dat_hits, dat_n = cluster_roi_hits("dAT-seen", seed, nifti_dat)
     atlas = _load_destrieux_volume(destrieux_atlas)
+    nogo_outside = outside_study_mask_parcels(nifti_nogo, atlas)
+    dat_outside = outside_study_mask_parcels(nifti_dat, atlas)
     nogo = feat_clusters(nifti_nogo, atlas, subjects_dir, parcel_labels)
     dat = feat_clusters(nifti_dat, atlas, subjects_dir, parcel_labels)
     n_clause = format_group_n(
@@ -1141,9 +1211,9 @@ def write_2x2_legend(
         "\n"
         "Study ROI masks and theory membership.\n"
         f"(a) AT-seen-no-go {seed}. "
-        f"{format_cluster_roi_sentence(nogo_hits, nogo_n)}\n"
+        f"{format_cluster_roi_sentence(nogo_hits, nogo_n, nogo_outside)}\n"
         f"(b) dAT-seen {seed}. "
-        f"{format_cluster_roi_sentence(dat_hits, dat_n)}\n"
+        f"{format_cluster_roi_sentence(dat_hits, dat_n, dat_outside)}\n"
         "\n"
         "Cluster statistics (GRF FWE; volumetric peak labels). "
         f"(a) {format_cluster_stats_clause(nogo)} "
