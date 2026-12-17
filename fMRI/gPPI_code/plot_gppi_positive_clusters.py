@@ -10,6 +10,9 @@ The text legend compares each FEAT cluster with the CANlab MNI2009c Destrieux
 volume and the fsaverage pial projection. For offline runs, copy CANlab's
 ``destrieux_fmriprep20_atlas_regions.{hdr,img}`` together and point
 --destrieux-atlas or DESTRIEUX_ATLAS to the .img file.
+Whole-cluster FEAT peaks are reported separately from maxima restricted to
+Destrieux cortex. For offline cerebellar localization, set --cerebellar-atlas
+or CEREBELLAR_ATLAS to the MNI152NLin2009cAsym SUIT file specified below.
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -204,6 +207,47 @@ DESTRIEUX_HASHES = {
     ".hdr": "8c5d610cea1f0d475194153fe32f1cdefdc2053d318a5cef32cad28dba4e103d",
     ".img": "7d225c81743b2114ae834cd42cbf5f18390b753ae482686c87e288856dce1ce5",
 }
+
+# Diedrichsen et al. (2009), lobules only, distributed in the FEAT template.
+# The original atl-Anatom_space-MNI_dseg.nii uses a different MNI template.
+CEREBELLAR_URL = (
+    "https://raw.githubusercontent.com/anniegbryant/subcortex_visualization/"
+    "v1.3.0/atlas_info/MNI152NLin2009cAsym/SUIT_cerebellar_lobule/"
+    "SUIT_cerebellar_lobule.nii.gz"
+)
+CEREBELLAR_SHA256 = "d11c877ba64921f1d5ed92183783a2acbeee47004f7ec6b906aaa14418de170c"
+# Short names from Diedrichsen_2009/atl-Anatom.tsv, indexed by SUIT ID.
+CEREBELLAR_LABELS = (
+    None,
+    ("Left_I_IV", "left lobules I–IV"),
+    ("Right_I_IV", "right lobules I–IV"),
+    ("Left_V", "left lobule V"),
+    ("Right_V", "right lobule V"),
+    ("Left_VI", "left lobule VI"),
+    ("Vermis_VI", "vermis VI"),
+    ("Right_VI", "right lobule VI"),
+    ("Left_CrusI", "left Crus I"),
+    ("Vermis_CrusI", "vermis Crus I"),
+    ("Right_CrusI", "right Crus I"),
+    ("Left_CrusII", "left Crus II"),
+    ("Vermis_CrusII", "vermis Crus II"),
+    ("Right_CrusII", "right Crus II"),
+    ("Left_VIIb", "left lobule VIIb"),
+    ("Vermis_VIIb", "vermis VIIb"),
+    ("Right_VIIb", "right lobule VIIb"),
+    ("Left_VIIIa", "left lobule VIIIa"),
+    ("Vermis_VIIIa", "vermis VIIIa"),
+    ("Right_VIIIa", "right lobule VIIIa"),
+    ("Left_VIIIb", "left lobule VIIIb"),
+    ("Vermis_VIIIb", "vermis VIIIb"),
+    ("Right_VIIIb", "right lobule VIIIb"),
+    ("Left_IX", "left lobule IX"),
+    ("Vermis_IX", "vermis IX"),
+    ("Right_IX", "right lobule IX"),
+    ("Left_X", "left lobule X"),
+    ("Vermis_X", "vermis X"),
+    ("Right_X", "right lobule X"),
+)
 
 GFEAT_GLOB = (
     "N*_ses-V2_task-{task}_analysis-3rdGLM_PPI_{seed}-MNI152NLin2009cAsym_desc-cope4.gfeat"
@@ -547,6 +591,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
     dpi: int = 300,
     seed: str = DEFAULT_SEED,
     destrieux_atlas: Path | None = None,
+    cerebellar_atlas: Path | None = None,
 ) -> None:
     """2×2: AT-seen-no-go medials on top; colorbar BL; dAT-seen lh lateral BR."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
@@ -571,6 +616,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         subjects_dir=subjects_dir,
         parcel_labels=parcel_labels,
         destrieux_atlas=destrieux_atlas,
+        cerebellar_atlas=cerebellar_atlas,
     )
     if parcel_labels is None:
         return
@@ -784,8 +830,13 @@ def outside_study_mask_parcels(
     return _label_counts(volume[leftover])
 
 
-def _roi_display_name(roi: str) -> str:
-    return ROI_LONG_NAMES.get(roi, roi)
+def _parcel_label(short: str, long_name: str, atlas: str, rid: int) -> str:
+    return f"{long_name} [{short}, {atlas} ID {rid}]"
+
+
+def _destrieux_label(rid: int) -> str:
+    roi = DESTRIEUX_ROIS[rid - 1]
+    return _parcel_label(roi, ROI_LONG_NAMES[roi], "Destrieux", rid)
 
 
 def _join_roi_names(names: list[str]) -> str:
@@ -837,7 +888,7 @@ def format_cluster_roi_sentence(
     grouped: OrderedDict[str, list[str]] = OrderedDict()
     for roi, _n in hits:
         grouped.setdefault(_roi_membership_heading(roi), []).append(
-            _roi_display_name(roi)
+            _destrieux_label(DESTRIEUX_ROIS.index(roi) + 1)
         )
 
     parts = [
@@ -1005,6 +1056,40 @@ def _load_destrieux_volume(path: Path | None) -> nib.Nifti1Image | None:
     return nib.Nifti1Image(ids, image.affine)
 
 
+def _load_cerebellar_volume(path: Path | None) -> nib.Nifti1Image | None:
+    if path is None:
+        try:
+            path = pooch.retrieve(
+                url=CEREBELLAR_URL,
+                known_hash="sha256:" + CEREBELLAR_SHA256,
+                path=pooch.os_cache("cogitate") / "cerebellum",
+                fname="SUIT_cerebellar_lobule.nii.gz",
+            )
+        except (OSError, ValueError) as exc:
+            print(
+                f"WARN: SUIT cerebellar labels unavailable: {exc}. "
+                "Supply --cerebellar-atlas for offline use.",
+                file=sys.stderr,
+            )
+            return None
+    elif pooch.file_hash(str(path)) != CEREBELLAR_SHA256:
+        raise ValueError(f"Expected the MNI152NLin2009cAsym SUIT atlas from {CEREBELLAR_URL}")
+    return nib.load(str(path))
+
+
+def _cerebellar_label(atlas, mni) -> str | None:
+    """Sample the reported whole-cluster peak, without searching nearby voxels."""
+    ijk = np.rint(nib.affines.apply_affine(np.linalg.inv(atlas.affine), mni)).astype(int)
+    if np.any(ijk < 0) or np.any(ijk >= atlas.shape):
+        return None
+    # The scaled uint8 image represents integer labels approximately (e.g. 1.976 ≈ 2).
+    rid = round(float(atlas.dataobj[tuple(ijk)]))
+    names = CEREBELLAR_LABELS[rid]
+    if names is None:
+        return None
+    return _parcel_label(*names, "SUIT", rid)
+
+
 def _label_counts(ids: np.ndarray) -> dict[int, int]:
     counts = np.bincount(ids)
     return {int(i): int(counts[i]) for i in np.flatnonzero(counts) if i != 0}
@@ -1024,8 +1109,10 @@ def _surface_counts(cluster, subjects_dir: Path, parcel_labels: dict) -> dict[in
     return _label_counts(np.concatenate(hits))
 
 
-def feat_clusters(nifti: Path, atlas, subjects_dir: Path, parcel_labels) -> list[dict]:
-    """FEAT statistics, volumetric peak and bilateral overlap by both methods."""
+def feat_clusters(
+    nifti: Path, atlas, subjects_dir: Path, parcel_labels, cerebellum=None
+) -> list[dict]:
+    """Keep FEAT inference intact; restrict only the additional descriptive peak."""
     if not nifti.is_file():
         return []
     z_img = nib.load(str(nifti))
@@ -1080,11 +1167,21 @@ def feat_clusters(nifti: Path, atlas, subjects_dir: Path, parcel_labels) -> list
         peak = None
         if volume is not None and all(0 <= v < n for v, n in zip(ijk, z.shape)):
             peak = int(volume[ijk])
+        cortical_peak = None
         voxels = vertices = None
         if labels is not None:
             selected = labels == rec["index"]
             if volume is not None:
                 voxels = _label_counts(volume[selected])
+                if voxels:
+                    eligible = selected & (volume > 0) & sig
+                    flat = np.argmax(np.where(eligible, z, -np.inf))
+                    pos = np.unravel_index(flat, z.shape)
+                    cortical_peak = (
+                        float(z[pos]),
+                        nib.affines.apply_affine(affine, pos),
+                        int(volume[pos]),
+                    )
             if parcel_labels is not None:
                 cluster = nib.Nifti1Image(np.where(selected, z, 0.0), affine)
                 vertices = _surface_counts(cluster, subjects_dir, parcel_labels)
@@ -1097,6 +1194,10 @@ def feat_clusters(nifti: Path, atlas, subjects_dir: Path, parcel_labels) -> list
                 "zmax": rec["zmax"],
                 "mni": mni,
                 "peak_id": peak,
+                "cerebellar_label": (
+                    _cerebellar_label(cerebellum, mni) if cerebellum is not None else None
+                ),
+                "cortical_peak": cortical_peak,
                 "voxels": voxels,
                 "vertices": vertices,
             }
@@ -1104,23 +1205,43 @@ def feat_clusters(nifti: Path, atlas, subjects_dir: Path, parcel_labels) -> list
     return out
 
 
+def _peak_location(zmax, mni) -> str:
+    coords = ", ".join(f"{v:.2f}".rstrip("0").rstrip(".") for v in mni)
+    return f"z = {zmax:.2f} at MNI ({coords})"
+
+
 def _format_one_cluster(c: dict) -> str:
-    x, y, zz = c["mni"]
     text = (
         f"k = {c['n_voxels']} voxels ({c['mm3']:.0f} mm³)"
     )
     if c["p"] is not None:
         text += f"; {_fmt_cluster_p(c['p'])}"
-    text += (
-        f"; peak z = {c['zmax']:.2f} at MNI ({x:.0f}, {y:.0f}, {zz:.0f})"
-    )
-    if c["peak_id"] is None:
+    text += f"; whole-cluster peak {_peak_location(c['zmax'], c['mni'])}"
+    if c["cerebellar_label"]:
+        text += f" in the cerebellum ({c['cerebellar_label']})"
+    elif c["peak_id"] is None:
         text += "; volumetric peak label unavailable"
     elif c["peak_id"]:
-        text += f" in {_roi_display_name(DESTRIEUX_ROIS[c['peak_id'] - 1])}"
+        text += f" in {_destrieux_label(c['peak_id'])}"
     else:
         text += "; peak outside the Destrieux cortical parcels"
     return text
+
+
+def _format_cortical_peaks(clusters: list[dict]) -> str:
+    if not clusters:
+        return "no clusters."
+    lines = []
+    for cluster in clusters:
+        if cluster["voxels"] is None:
+            detail = "unavailable (missing atlas or cluster mask)"
+        elif cluster["cortical_peak"] is None:
+            detail = "no voxels in Destrieux parcels"
+        else:
+            zmax, mni, rid = cluster["cortical_peak"]
+            detail = f"{_peak_location(zmax, mni)} in {_destrieux_label(rid)}"
+        lines.append(f"Cluster {cluster['index']}: {detail}.")
+    return " ".join(lines)
 
 
 def format_cluster_stats_clause(clusters: list[dict]) -> str:
@@ -1142,9 +1263,7 @@ def _format_cluster_roi_list(hits: dict[int, int] | None) -> str:
         return "unavailable"
     if not hits:
         return "no labeled overlap"
-    return ", ".join(
-        f"{DESTRIEUX_ROIS[i - 1]} ({i}): {hits[i]}" for i in sorted(hits)
-    )
+    return "; ".join(f"{_destrieux_label(i)}: {hits[i]}" for i in sorted(hits))
 
 
 def _compare_parcels(voxels, vertices) -> str:
@@ -1160,7 +1279,8 @@ def _compare_parcels(voxels, vertices) -> str:
         ("surface", vertices.keys() - voxels.keys()),
     ):
         if ids:
-            differences.append(f"{method} only: " + ", ".join(map(str, sorted(ids))))
+            names = [_destrieux_label(i) for i in sorted(ids)]
+            differences.append(f"{method} only: {_join_roi_names(names)}")
     return "; ".join(differences)
 
 
@@ -1189,6 +1309,7 @@ def write_2x2_legend(
     subjects_dir: Path,
     parcel_labels: dict[str, np.ndarray] | None,
     destrieux_atlas: Path | None = None,
+    cerebellar_atlas: Path | None = None,
 ) -> None:
     """Write a figure legend next to the 2×2 PNG/PDF/SVG."""
     nogo_hits, nogo_n = cluster_roi_hits("AT-seen-no-go", seed, nifti_nogo)
@@ -1196,8 +1317,13 @@ def write_2x2_legend(
     atlas = _load_destrieux_volume(destrieux_atlas)
     nogo_outside = outside_study_mask_parcels(nifti_nogo, atlas)
     dat_outside = outside_study_mask_parcels(nifti_dat, atlas)
-    nogo = feat_clusters(nifti_nogo, atlas, subjects_dir, parcel_labels)
-    dat = feat_clusters(nifti_dat, atlas, subjects_dir, parcel_labels)
+    cerebellum = _load_cerebellar_volume(cerebellar_atlas)
+    nogo = feat_clusters(nifti_nogo, atlas, subjects_dir, parcel_labels, cerebellum)
+    dat = feat_clusters(nifti_dat, atlas, subjects_dir, parcel_labels, cerebellum)
+    suit_note = (
+        "Cerebellar labels: SUIT (Diedrichsen et al., 2009; MNI152NLin2009cAsym)."
+        if cerebellum is not None else "SUIT cerebellar labels unavailable."
+    )
     n_clause = format_group_n(
         group_n_from_thresh(nifti_nogo),
         group_n_from_thresh(nifti_dat),
@@ -1215,11 +1341,16 @@ def write_2x2_legend(
         f"(b) dAT-seen {seed}. "
         f"{format_cluster_roi_sentence(dat_hits, dat_n, dat_outside)}\n"
         "\n"
-        "Cluster statistics (GRF FWE; volumetric peak labels). "
+        "Whole-cluster FEAT statistics (GRF FWE). "
         f"(a) {format_cluster_stats_clause(nogo)} "
-        f"(b) {format_cluster_stats_clause(dat)}\n"
+        f"(b) {format_cluster_stats_clause(dat)} {suit_note}\n"
         "\n"
-        "Destrieux parcels by FEAT cluster (short name, Table 1 ID; hemispheres pooled). "
+        "Destrieux cortical peaks (highest z within each cluster's labeled cortical "
+        "voxels; cluster sizes and corrected p-values above refer to the full clusters).\n"
+        f"(a) {_format_cortical_peaks(nogo)}\n"
+        f"(b) {_format_cortical_peaks(dat)}\n"
+        "\n"
+        "Destrieux parcels by FEAT cluster (long name [short name, Table 1 ID]; hemispheres pooled). "
         "Volume: CANlab MNI152NLin2009cAsym, nearest-neighbor on the FEAT grid. "
         "Surface: fsaverage aparc.a2009s, positive vertices after linear projection "
         "onto both pial surfaces. Agreement compares parcel IDs, not counts.\n"
@@ -1235,6 +1366,13 @@ def parse_args() -> argparse.Namespace:
         description="Inflated plots of positive gPPI clusters (dAT-seen, AT-seen-no-go)"
     )
     p.add_argument("--seed", default=DEFAULT_SEED, help="gPPI seed (default FFA)")
+    p.add_argument(
+        "--cerebellar-atlas",
+        type=Path,
+        default=os.environ.get("CEREBELLAR_ATLAS") or None,
+        help="Local SUIT_cerebellar_lobule.nii.gz in MNI152NLin2009cAsym "
+             "(default: $CEREBELLAR_ATLAS or download once and cache)",
+    )
     p.add_argument(
         "--destrieux-atlas",
         type=Path,
@@ -1346,6 +1484,7 @@ def main() -> int:
         subjects_dir=subjects_dir,
         seed=seed,
         destrieux_atlas=args.destrieux_atlas,
+        cerebellar_atlas=args.cerebellar_atlas,
     )
 
     print(f">> wrote figures under {out_dir}")
