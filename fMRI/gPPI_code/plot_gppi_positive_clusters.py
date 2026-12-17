@@ -41,7 +41,6 @@ from roi_definitions import (  # noqa: E402
     IIT_excluded_roi_list,
     IIT_extended_roi_list,
     IIT_roi_list,
-    roi_list,
 )
 from surface_plot import (  # noqa: E402
     VIEW_STRINGS,
@@ -61,8 +60,13 @@ DEFAULT_SEED = "FFA"
 
 Z_CMAP = "Reds"
 
-# Destrieux et al. 2010 Table 1 long names (FreeSurfer aparc.a2009s).
+# Destrieux et al. 2010 Table 1 (FreeSurfer aparc.a2009s), all 74 cortical parcels.
 ROI_LONG_NAMES = {
+    "G_and_S_frontomargin": "Fronto-marginal gyrus (of Wernicke) and sulcus",
+    "G_and_S_occipital_inf": "Inferior occipital gyrus (O3) and sulcus",
+    "G_and_S_paracentral": "Paracentral lobule and sulcus",
+    "G_and_S_subcentral": "Subcentral gyrus (central operculum) and sulci",
+    "G_and_S_transv_frontopol": "Transverse frontopolar gyri and sulci",
     "G_and_S_cingul-Ant": (
         "Anterior part of the cingulate gyrus and sulcus (ACC)"
     ),
@@ -72,12 +76,25 @@ ROI_LONG_NAMES = {
     "G_and_S_cingul-Mid-Post": (
         "Middle-posterior part of the cingulate gyrus and sulcus (pMCC)"
     ),
-    "G_and_S_occipital_inf": "Inferior occipital gyrus (O3) and sulcus",
+    "G_cingul-Post-dorsal": (
+        "Posterior-dorsal part of the cingulate gyrus (dPCC)"
+    ),
+    "G_cingul-Post-ventral": (
+        "Posterior-ventral part of the cingulate gyrus (vPCC, isthmus of the "
+        "cingulate gyrus)"
+    ),
     "G_cuneus": "Cuneus (O6)",
     "G_front_inf-Opercular": "Opercular part of the inferior frontal gyrus",
     "G_front_inf-Orbital": "Orbital part of the inferior frontal gyrus",
     "G_front_inf-Triangul": "Triangular part of the inferior frontal gyrus",
     "G_front_middle": "Middle frontal gyrus (F2)",
+    "G_front_sup": "Superior frontal gyrus (F1)",
+    "G_Ins_lg_and_S_cent_ins": (
+        "Long insular gyrus and central sulcus of the insula"
+    ),
+    "G_insular_short": "Short insular gyri",
+    "G_occipital_middle": "Middle occipital gyrus (O2, lateral occipital gyrus)",
+    "G_occipital_sup": "Superior occipital gyrus (O1)",
     "G_oc-temp_lat-fusifor": (
         "Lateral occipito-temporal gyrus (fusiform gyrus, O4-T4)"
     ),
@@ -88,13 +105,20 @@ ROI_LONG_NAMES = {
         "Parahippocampal gyrus, parahippocampal part of the medial "
         "occipito-temporal gyrus (T5)"
     ),
-    "G_occipital_middle": "Middle occipital gyrus (O2, lateral occipital gyrus)",
-    "G_occipital_sup": "Superior occipital gyrus (O1)",
     "G_orbital": "Orbital gyri",
     "G_pariet_inf-Angular": "Angular gyrus",
     "G_pariet_inf-Supramar": "Supramarginal gyrus",
+    "G_parietal_sup": "Superior parietal lobule (lateral part of P1)",
+    "G_postcentral": "Postcentral gyrus",
     "G_precentral": "Precentral gyrus",
+    "G_precuneus": "Precuneus (medial part of P1)",
+    "G_rectus": "Straight gyrus (gyrus rectus)",
+    "G_subcallosal": "Subcallosal area, subcallosal gyrus",
+    "G_temp_sup-G_T_transv": (
+        "Anterior transverse temporal gyrus (of Heschl)"
+    ),
     "G_temp_sup-Lateral": "Lateral aspect of the superior temporal gyrus",
+    "G_temp_sup-Plan_polar": "Planum polare of the superior temporal gyrus",
     "G_temp_sup-Plan_tempo": (
         "Planum temporale or temporal plane of the superior temporal gyrus"
     ),
@@ -108,9 +132,25 @@ ROI_LONG_NAMES = {
         "Vertical ramus of the anterior segment of the lateral sulcus "
         "(or fissure)"
     ),
+    "Lat_Fis-post": (
+        "Posterior ramus (or segment) of the lateral sulcus (or fissure)"
+    ),
     "Pole_occipital": "Occipital pole",
     "Pole_temporal": "Temporal pole",
     "S_calcarine": "Calcarine sulcus",
+    "S_central": "Central sulcus (Rolando's fissure)",
+    "S_cingul-Marginalis": "Marginal branch (or part) of the cingulate sulcus",
+    "S_circular_insula_ant": (
+        "Anterior segment of the circular sulcus of the insula"
+    ),
+    "S_circular_insula_inf": (
+        "Inferior segment of the circular sulcus of the insula"
+    ),
+    "S_circular_insula_sup": (
+        "Superior segment of the circular sulcus of the insula"
+    ),
+    "S_collat_transv_ant": "Anterior transverse collateral sulcus",
+    "S_collat_transv_post": "Posterior transverse collateral sulcus",
     "S_front_inf": "Inferior frontal sulcus",
     "S_front_middle": "Middle frontal sulcus",
     "S_front_sup": "Superior frontal sulcus",
@@ -119,7 +159,6 @@ ROI_LONG_NAMES = {
         "Intraparietal sulcus (interparietal sulcus) and transverse parietal "
         "sulci"
     ),
-    "S_oc-temp_lat": "Lateral occipito-temporal sulcus",
     "S_oc_middle_and_Lunatus": "Middle occipital sulcus and lunatus sulcus",
     "S_oc_sup_and_transversal": (
         "Superior occipital sulcus and transverse occipital sulcus"
@@ -128,21 +167,28 @@ ROI_LONG_NAMES = {
         "Anterior occipital sulcus and preoccipital notch "
         "(temporo-occipital incisure)"
     ),
-    "S_precentral-inf-part": "Inferior part of the precentral sulcus",
-    "S_temporal_inf": "Inferior temporal sulcus",
-    "S_temporal_sup": "Superior temporal sulcus (parallel sulcus)",
-    "G_and_S_frontomargin": "Fronto-marginal gyrus (of Wernicke) and sulcus",
-    "G_and_S_transv_frontopol": "Transverse frontopolar gyri and sulci",
-    "G_front_sup": "Superior frontal gyrus (F1)",
-    "G_rectus": "Straight gyrus (gyrus rectus)",
-    "G_subcallosal": "Subcallosal area, subcallosal gyrus",
+    "S_oc-temp_lat": "Lateral occipito-temporal sulcus",
+    "S_oc-temp_med_and_Lingual": (
+        "Medial occipito-temporal sulcus (collateral sulcus) and lingual sulcus"
+    ),
     "S_orbital_lateral": "Lateral orbital sulcus",
     "S_orbital_med-olfact": "Medial orbital sulcus (olfactory sulcus)",
     "S_orbital-H_Shaped": "Orbital sulci (H-shaped sulci)",
+    "S_parieto_occipital": "Parieto-occipital sulcus (or fissure)",
+    "S_pericallosal": "Pericallosal sulcus (sulcus of the corpus callosum)",
+    "S_postcentral": "Postcentral sulcus",
+    "S_precentral-inf-part": "Inferior part of the precentral sulcus",
+    "S_precentral-sup-part": "Superior part of the precentral sulcus",
     "S_suborbital": (
         "Suborbital sulcus (sulcus rostrales, supraorbital sulcus)"
     ),
+    "S_subparietal": "Subparietal sulcus",
+    "S_temporal_inf": "Inferior temporal sulcus",
+    "S_temporal_sup": "Superior temporal sulcus (parallel sulcus)",
+    "S_temporal_transverse": "Transverse temporal sulcus",
 }
+DESTRIEUX_ROIS = tuple(ROI_LONG_NAMES)
+_BH_MASK_RE = re.compile(r"bh_(.+?)_space-")
 
 GFEAT_GLOB = (
     "N*_ses-V2_task-{task}_analysis-3rdGLM_PPI_{seed}-MNI152NLin2009cAsym_desc-cope4.gfeat"
@@ -550,6 +596,24 @@ def _find_mask(roi: str, masks_dir: Path) -> Path | None:
     return None
 
 
+def _destrieux_roi_names() -> list[str]:
+    """All Destrieux parcels: Table 1 order, plus any extra *bh_* masks on disk."""
+    names = list(DESTRIEUX_ROIS)
+    seen = set(names)
+    masks_dir = _masks_dir()
+    if not masks_dir.is_dir():
+        return names
+    for path in sorted(masks_dir.glob("*bh_*_space-*.nii.gz")):
+        match = _BH_MASK_RE.search(path.name)
+        if not match:
+            continue
+        roi = match.group(1)
+        if roi not in seen:
+            seen.add(roi)
+            names.append(roi)
+    return names
+
+
 def _roi_membership_heading(roi: str) -> str:
     bits = []
     if roi in GNW_roi_list:
@@ -560,7 +624,11 @@ def _roi_membership_heading(roi: str) -> str:
         bits.append("IIT-extended (not in IIT core ROI list)")
     if roi in IIT_excluded_roi_list:
         bits.append("IIT-excluded")
-    return "; ".join(bits) if bits else "none of GNW / IIT / IIT-extended"
+    return (
+        "; ".join(bits)
+        if bits
+        else "Destrieux (not in GNW / IIT / IIT-extended)"
+    )
 
 
 def _roi_summary_csv_candidates(condition: str, seed: str) -> list[Path]:
@@ -609,7 +677,7 @@ def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
         return [], None
     hits: list[tuple[str, int]] = []
     n_checked = 0
-    for roi in roi_list:
+    for roi in _destrieux_roi_names():
         mask_path = _find_mask(roi, masks_dir)
         if mask_path is None:
             continue
@@ -628,10 +696,14 @@ def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
 def cluster_roi_hits(
     condition: str, seed: str, nifti: Path
 ) -> tuple[list[tuple[str, int]], int | None]:
+    if _masks_dir().is_dir() and nifti.is_file():
+        hits, n_mask = _hits_from_nifti(nifti)
+        if hits or n_mask is not None:
+            return hits, n_mask
     for path in _roi_summary_csv_candidates(condition, seed):
         if path.is_file():
             return _hits_from_roi_csv(path)
-    return _hits_from_nifti(nifti)
+    return [], None
 
 
 def _roi_display_name(roi: str) -> str:
@@ -654,15 +726,12 @@ def format_cluster_roi_sentence(
     if not hits:
         if n_mask is None:
             return (
-                "ROI membership could not be determined (missing step-14 ROI "
-                "table and masks)."
+                "ROI membership could not be determined (missing Destrieux "
+                "masks and step-14 ROI table)."
             )
         if n_mask == 0:
             return "No cluster voxels in the map."
-        return (
-            "Cluster voxels fall outside the GNW, IIT, and IIT-extended "
-            "ROI lists."
-        )
+        return "Cluster voxels fall outside the Destrieux cortical parcels."
 
     grouped: OrderedDict[str, list[str]] = OrderedDict()
     for roi, _n in hits:
@@ -677,7 +746,10 @@ def format_cluster_roi_sentence(
     sentence = "Clusters overlap " + ". ".join(parts) + "."
     n_assigned = sum(n for _, n in hits)
     if n_mask is not None and n_mask > n_assigned:
-        sentence += " Additional cluster voxels lie outside these ROI lists."
+        sentence += (
+            " Additional cluster voxels lie outside the Destrieux cortical "
+            "parcels."
+        )
     return sentence
 
 
@@ -807,7 +879,7 @@ def _load_roi_masks(ref_shape: tuple[int, ...]) -> list[tuple[str, np.ndarray]]:
     if not masks_dir.is_dir():
         return []
     out: list[tuple[str, np.ndarray]] = []
-    for roi in roi_list:
+    for roi in _destrieux_roi_names():
         path = _find_mask(roi, masks_dir)
         if path is None:
             continue
@@ -881,7 +953,7 @@ def _format_one_cluster(c: dict) -> str:
     if c["peak_label"]:
         text += f" in {_roi_display_name(c['peak_label'])}"
     else:
-        text += "; peak outside the listed ROIs"
+        text += "; peak outside the Destrieux cortical parcels"
     return text
 
 
