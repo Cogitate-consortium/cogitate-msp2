@@ -6,6 +6,10 @@ clusters: dAT-seen and AT-seen-no-go. Maps come from the 3rd-level .gfeat.
 Writes a 2×2 layout (AT-seen-no-go medials on top, dAT-seen lh lateral
 bottom-right) and a separate ``_destrieux`` copy with cyan parcel borders
 from ``fsaverage/label/{lh,rh}.aparc.a2009s.annot`` and Destrieux Table 1 IDs.
+The text legend compares each FEAT cluster with the CANlab MNI2009c Destrieux
+volume and the fsaverage pial projection. For offline runs, copy CANlab's
+``destrieux_fmriprep20_atlas_regions.{hdr,img}`` together and point
+--destrieux-atlas or DESTRIEUX_ATLAS to the .img file.
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -20,7 +24,6 @@ import os
 import re
 import sys
 from collections import OrderedDict
-from functools import lru_cache
 from pathlib import Path
 
 import matplotlib
@@ -29,6 +32,9 @@ matplotlib.use("Agg")
 
 import nibabel as nib
 import numpy as np
+import pooch
+from nibabel.processing import resample_from_to
+from nilearn.surface import vol_to_surf
 
 CODE_DIR = Path(__file__).resolve().parent
 CODE_ROOT = CODE_DIR.parent
@@ -189,7 +195,15 @@ ROI_LONG_NAMES = {
     "S_temporal_transverse": "Transverse temporal sulcus",
 }
 DESTRIEUX_ROIS = tuple(ROI_LONG_NAMES)
-_BH_MASK_RE = re.compile(r"bh_(.+?)_space-")
+DESTRIEUX_URL = (
+    "https://raw.githubusercontent.com/canlab/Neuroimaging_Pattern_Masks/"
+    "master/Atlases_and_parcellations/2009_destrieux/"
+)
+# Pin CANlab's 3D label image, not the 150-channel probability NIfTI.
+DESTRIEUX_HASHES = {
+    ".hdr": "8c5d610cea1f0d475194153fe32f1cdefdc2053d318a5cef32cad28dba4e103d",
+    ".img": "7d225c81743b2114ae834cd42cbf5f18390b753ae482686c87e288856dce1ce5",
+}
 
 GFEAT_GLOB = (
     "N*_ses-V2_task-{task}_analysis-3rdGLM_PPI_{seed}-MNI152NLin2009cAsym_desc-cope4.gfeat"
@@ -510,6 +524,17 @@ def _destrieux_vertex_ids(annot: Path) -> np.ndarray:
     return lookup[labels]
 
 
+def _surface_labels(subjects_dir: Path) -> dict[str, np.ndarray] | None:
+    labels = {}
+    for hemi in ("lh", "rh"):
+        annot = subjects_dir / "fsaverage" / "label" / f"{hemi}.aparc.a2009s.annot"
+        if not annot.is_file():
+            print(f"WARN: surface parcels unavailable; missing {annot}", file=sys.stderr)
+            return None
+        labels[hemi] = _destrieux_vertex_ids(annot)
+    return labels
+
+
 def plot_nogo_medial_dat_lh_lateral_2x2(
     nifti_nogo: Path,
     nifti_dat: Path,
@@ -521,6 +546,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
     subjects_dir: Path,
     dpi: int = 300,
     seed: str = DEFAULT_SEED,
+    destrieux_atlas: Path | None = None,
 ) -> None:
     """2×2: AT-seen-no-go medials on top; colorbar BL; dAT-seen lh lateral BR."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
@@ -534,6 +560,7 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
     )
     panel_dpi = max(int(dpi), 300)
     _save_2x2(meshes, specs, panel_dpi, save_file, seed)
+    parcel_labels = _surface_labels(subjects_dir)
     write_2x2_legend(
         save_file,
         seed=seed,
@@ -541,16 +568,12 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         vmax=vmax,
         nifti_nogo=nifti_nogo,
         nifti_dat=nifti_dat,
+        subjects_dir=subjects_dir,
+        parcel_labels=parcel_labels,
+        destrieux_atlas=destrieux_atlas,
     )
-
-    label_dir = subjects_dir / "fsaverage" / "label"
-    parcel_labels = {}
-    for hemi in ("lh", "rh"):
-        annot = label_dir / f"{hemi}.aparc.a2009s.annot"
-        if not annot.is_file():
-            print(f"WARN: skipping Destrieux figure; missing {annot}", file=sys.stderr)
-            return
-        parcel_labels[hemi] = _destrieux_vertex_ids(annot)
+    if parcel_labels is None:
+        return
     outlined = save_file.with_name(f"{save_file.stem}_destrieux{save_file.suffix}")
     print(f">> {outlined.name}  (cyan: Destrieux, IDs 1–74; black: clusters)")
     _save_2x2(meshes, specs, panel_dpi, outlined, seed, parcel_labels)
@@ -619,24 +642,6 @@ def _find_mask(roi: str, masks_dir: Path) -> Path | None:
     return None
 
 
-def _destrieux_roi_names() -> list[str]:
-    """All Destrieux parcels: Table 1 order, plus any extra *bh_* masks on disk."""
-    names = list(DESTRIEUX_ROIS)
-    seen = set(names)
-    masks_dir = _masks_dir()
-    if not masks_dir.is_dir():
-        return names
-    for path in sorted(masks_dir.glob("*bh_*_space-*.nii.gz")):
-        match = _BH_MASK_RE.search(path.name)
-        if not match:
-            continue
-        roi = match.group(1)
-        if roi not in seen:
-            seen.add(roi)
-            names.append(roi)
-    return names
-
-
 def _roi_membership_heading(roi: str) -> str:
     bits = []
     if roi in GNW_roi_list:
@@ -684,7 +689,7 @@ def _hits_from_roi_csv(path: Path) -> tuple[list[tuple[str, int]], int | None]:
             if roi == "analysis_mask":
                 n_mask = n_sig
                 continue
-            if n_sig > 0:
+            if n_sig > 0 and roi in DESTRIEUX_ROIS:
                 hits.append((roi, n_sig))
     return hits, n_mask
 
@@ -692,7 +697,8 @@ def _hits_from_roi_csv(path: Path) -> tuple[list[tuple[str, int]], int | None]:
 def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
     if not nifti.is_file():
         return [], None
-    data = np.asanyarray(nib.load(str(nifti)).get_fdata())
+    image = nib.load(str(nifti))
+    data = image.get_fdata()
     sig = np.isfinite(data) & (data != 0)
     n_mask = int(np.sum(sig))
     masks_dir = _masks_dir()
@@ -700,13 +706,15 @@ def _hits_from_nifti(nifti: Path) -> tuple[list[tuple[str, int]], int | None]:
         return [], None
     hits: list[tuple[str, int]] = []
     n_checked = 0
-    for roi in _destrieux_roi_names():
+    for roi in DESTRIEUX_ROIS:
         mask_path = _find_mask(roi, masks_dir)
         if mask_path is None:
             continue
-        mask = np.asanyarray(nib.load(str(mask_path)).get_fdata()) != 0
-        if mask.shape != sig.shape:
+        mask_img = nib.load(str(mask_path))
+        if mask_img.shape != sig.shape or not np.allclose(mask_img.affine, image.affine):
+            print(f"WARN: skipping misaligned study mask {mask_path}", file=sys.stderr)
             continue
+        mask = mask_img.get_fdata() != 0
         n_checked += 1
         n_sig = int(np.sum(mask & sig))
         if n_sig > 0:
@@ -729,20 +737,8 @@ def cluster_roi_hits(
     return [], None
 
 
-def _destrieux_id(roi: str) -> int | None:
-    try:
-        return DESTRIEUX_ROIS.index(roi) + 1
-    except ValueError:
-        return None
-
-
 def _roi_display_name(roi: str) -> str:
     return ROI_LONG_NAMES.get(roi, roi)
-
-
-def _roi_short_with_id(roi: str) -> str:
-    rid = _destrieux_id(roi)
-    return f"{roi} ({rid})" if rid is not None else roi
 
 
 def _join_roi_names(names: list[str]) -> str:
@@ -766,7 +762,7 @@ def format_cluster_roi_sentence(
             )
         if n_mask == 0:
             return "No cluster voxels in the map."
-        return "Cluster voxels fall outside the Destrieux cortical parcels."
+        return "No overlap with the available study ROI masks."
 
     grouped: OrderedDict[str, list[str]] = OrderedDict()
     for roi, _n in hits:
@@ -782,8 +778,7 @@ def format_cluster_roi_sentence(
     n_assigned = sum(n for _, n in hits)
     if n_mask is not None and n_mask > n_assigned:
         sentence += (
-            " Additional cluster voxels lie outside the Destrieux cortical "
-            "parcels."
+            " Additional cluster voxels lie outside the available study ROI masks."
         )
     return sentence
 
@@ -872,21 +867,20 @@ def _parse_feat_cluster_table(path: Path) -> list[dict]:
     return out
 
 
-def _clusters_from_mask(nifti: Path, z: np.ndarray) -> list[dict]:
+def _cluster_index_volume(nifti: Path, image) -> np.ndarray | None:
+    """Keep FEAT's cluster IDs; never pool disconnected clusters into one."""
     mask_path = nifti.parent / "cluster_mask_zstat1.nii.gz"
-    if mask_path.is_file():
-        labels = np.rint(
-            np.asanyarray(nib.load(str(mask_path)).get_fdata())
-        ).astype(np.int32)
-        ids = [int(v) for v in np.unique(labels) if v > 0]
-    else:
-        sig = np.isfinite(z) & (z != 0)
-        if not np.any(sig):
-            return []
-        labels = sig.astype(np.int32)
-        ids = [1]
+    if not mask_path.is_file():
+        return None
+    mask = nib.load(str(mask_path))
+    if mask.shape != image.shape or not np.allclose(mask.affine, image.affine):
+        raise ValueError(f"Cluster mask is not on the threshold map grid: {mask_path}")
+    return np.rint(mask.get_fdata()).astype(np.int32)
+
+
+def _clusters_from_mask(labels: np.ndarray, z: np.ndarray) -> list[dict]:
     out: list[dict] = []
-    for cid in ids:
+    for cid in np.unique(labels[labels > 0]):
         sel = labels == cid
         k = int(np.sum(sel))
         if k == 0:
@@ -908,75 +902,80 @@ def _clusters_from_mask(nifti: Path, z: np.ndarray) -> list[dict]:
     return out
 
 
-@lru_cache(maxsize=2)
-def _load_roi_masks(ref_shape: tuple[int, ...]) -> list[tuple[str, np.ndarray]]:
-    masks_dir = _masks_dir()
-    if not masks_dir.is_dir():
-        return []
-    out: list[tuple[str, np.ndarray]] = []
-    for roi in _destrieux_roi_names():
-        path = _find_mask(roi, masks_dir)
-        if path is None:
-            continue
-        mask = np.asanyarray(nib.load(str(path)).get_fdata()) != 0
-        if mask.shape == ref_shape:
-            out.append((roi, mask))
-    return out
+def _load_destrieux_volume(path: Path | None) -> nib.Nifti1Image | None:
+    """Use the CANlab fMRIPrep20 hard labels already in MNI152NLin2009cAsym."""
+    if path is None:
+        path = pooch.os_cache("cogitate") / "destrieux" / "destrieux_fmriprep20_atlas_regions.img"
+        try:
+            for ext, digest in DESTRIEUX_HASHES.items():
+                name = path.with_suffix(ext).name
+                pooch.retrieve(
+                    url=DESTRIEUX_URL + name,
+                    known_hash="sha256:" + digest,
+                    path=path.parent,
+                    fname=name,
+                )
+        except (OSError, ValueError) as exc:
+            print(
+                f"WARN: CANlab volume unavailable: {exc}. "
+                "Supply --destrieux-atlas for offline use.",
+                file=sys.stderr,
+            )
+            return None
+    else:
+        if path.suffix != ".img":
+            raise ValueError("--destrieux-atlas requires the CANlab .img and adjacent .hdr")
+        for ext, digest in DESTRIEUX_HASHES.items():
+            part = path.with_suffix(ext)
+            if pooch.file_hash(str(part)) != digest:
+                raise ValueError(f"Expected unmodified CANlab fMRIPrep20 atlas: {part}")
+    image = nib.load(str(path))
+    # CANlab destrieux_labels.csv: rows 1–74 left, 75–148 right, in Table 1
+    # order without Medial_wall. Zero is background in both representations.
+    ids = np.asarray(image.dataobj, dtype=np.uint8)
+    ids[ids > 74] -= 74
+    return nib.Nifti1Image(ids, image.affine)
 
 
-def _peak_roi_at(
-    ijk: tuple[int, int, int], roi_masks: list[tuple[str, np.ndarray]]
-) -> str | None:
-    i, j, k = ijk
-    for roi, mask in roi_masks:
-        shape = mask.shape
-        if 0 <= i < shape[0] and 0 <= j < shape[1] and 0 <= k < shape[2]:
-            if mask[i, j, k]:
-                return roi
-    return None
+def _label_counts(ids: np.ndarray) -> dict[int, int]:
+    counts = np.bincount(ids)
+    return {int(i): int(counts[i]) for i in np.flatnonzero(counts) if i != 0}
 
 
-def _cluster_index_volume(nifti: Path, z: np.ndarray) -> np.ndarray:
-    """FEAT cluster-index map, or a single blob of all nonzero thresh voxels."""
-    mask_path = nifti.parent / "cluster_mask_zstat1.nii.gz"
-    if mask_path.is_file():
-        return np.rint(
-            np.asanyarray(nib.load(str(mask_path)).get_fdata())
-        ).astype(np.int32)
-    return (np.isfinite(z) & (z != 0)).astype(np.int32)
+def _surface_counts(cluster, subjects_dir: Path, parcel_labels: dict) -> dict[int, int]:
+    """Project each cluster separately: interpolating integer cluster IDs mixes them."""
+    hits = []
+    for hemi in ("lh", "rh"):
+        pial = subjects_dir / "fsaverage" / "surf" / f"{hemi}.pial"
+        # Match plot_brain's pial sampling and > 0 threshold, before face coloring.
+        values = vol_to_surf(cluster, str(pial), interpolation="linear")
+        ids = parcel_labels[hemi]
+        if ids.shape != values.shape:
+            raise ValueError(f"Annotation and pial vertex counts differ for {pial}")
+        hits.append(ids[np.isfinite(values) & (values > 0)])
+    return _label_counts(np.concatenate(hits))
 
 
-def rois_by_cluster(nifti: Path) -> OrderedDict[int, list[tuple[str, int]]]:
-    """Destrieux parcels overlapping each FEAT cluster (short name, n voxels)."""
-    if not nifti.is_file():
-        return OrderedDict()
-    z = np.asanyarray(nib.load(str(nifti)).get_fdata(), dtype=np.float64)
-    labels = _cluster_index_volume(nifti, z)
-    ids = [int(v) for v in np.unique(labels) if v > 0]
-    if not ids:
-        return OrderedDict()
-    roi_masks = _load_roi_masks(tuple(int(s) for s in labels.shape))
-    out: OrderedDict[int, list[tuple[str, int]]] = OrderedDict()
-    for cid in sorted(ids, reverse=True):
-        sel = labels == cid
-        hits = [
-            (roi, int(np.sum(mask & sel)))
-            for roi, mask in roi_masks
-            if np.any(mask & sel)
-        ]
-        hits.sort(key=lambda item: (-item[1], item[0]))
-        out[cid] = hits
-    return out
-
-
-def feat_clusters(nifti: Path) -> list[dict]:
-    """Cluster size, GRF p, peak z/MNI, and peak ROI from a FEAT thresh map."""
+def feat_clusters(nifti: Path, atlas, subjects_dir: Path, parcel_labels) -> list[dict]:
+    """FEAT statistics, volumetric peak and bilateral overlap by both methods."""
     if not nifti.is_file():
         return []
     z_img = nib.load(str(nifti))
     z = np.asanyarray(z_img.get_fdata(), dtype=np.float64)
     vol = _voxel_volume_mm3(z_img)
     affine = z_img.affine
+    sig = np.isfinite(z) & (z > 0)
+    if not np.any(sig):
+        return []
+    labels = _cluster_index_volume(nifti, z_img)
+    if labels is None:
+        print(
+            "WARN: parcel comparison unavailable; missing cluster_mask_zstat1.nii.gz "
+            f"in {nifti.parent}",
+            file=sys.stderr,
+        )
+    elif not np.array_equal(labels > 0, sig):
+        raise ValueError(f"FEAT cluster mask and thresholded voxels disagree: {nifti}")
     # Group FEAT writes the standard-space table; the index mask has no p-values.
     for name in ("cluster_zstat1_std.txt", "cluster_zstat1.txt"):
         table = nifti.parent / name
@@ -985,10 +984,19 @@ def feat_clusters(nifti: Path) -> list[dict]:
             if raw:
                 break
     else:
-        raw = _clusters_from_mask(nifti, z)
+        if labels is None:
+            raise ValueError(f"Missing both the FEAT cluster table and index mask for {nifti}")
+        raw = _clusters_from_mask(labels, z)
+    sizes = {rec["index"]: rec["n_voxels"] for rec in raw}
+    if labels is not None and _label_counts(labels[sig]) != sizes:
+        raise ValueError(f"FEAT table and mask cluster IDs or sizes disagree: {nifti}")
     if any(rec["p"] is None for rec in raw):
         print(f"WARN: missing cluster-corrected p-values in {nifti.parent}", file=sys.stderr)
-    roi_masks = _load_roi_masks(tuple(int(s) for s in z.shape))
+    volume = None
+    if atlas is not None:
+        # Same anatomical template; change only the sampling grid, never blend IDs.
+        aligned = resample_from_to(atlas, (z.shape, affine), order=0)
+        volume = np.asarray(aligned.dataobj, dtype=np.uint8)
     out: list[dict] = []
     for rec in raw:
         x, y, zz = rec["xyz"]
@@ -1001,6 +1009,17 @@ def feat_clusters(nifti: Path) -> list[dict]:
         else:
             ijk = (int(round(x)), int(round(y)), int(round(zz)))
             mni = tuple(float(v) for v in nib.affines.apply_affine(affine, ijk))
+        peak = None
+        if volume is not None and all(0 <= v < n for v, n in zip(ijk, z.shape)):
+            peak = int(volume[ijk])
+        voxels = vertices = None
+        if labels is not None:
+            selected = labels == rec["index"]
+            if volume is not None:
+                voxels = _label_counts(volume[selected])
+            if parcel_labels is not None:
+                cluster = nib.Nifti1Image(np.where(selected, z, 0.0), affine)
+                vertices = _surface_counts(cluster, subjects_dir, parcel_labels)
         out.append(
             {
                 "index": rec["index"],
@@ -1009,7 +1028,9 @@ def feat_clusters(nifti: Path) -> list[dict]:
                 "p": rec["p"],
                 "zmax": rec["zmax"],
                 "mni": mni,
-                "peak_label": _peak_roi_at(ijk, roi_masks),
+                "peak_id": peak,
+                "voxels": voxels,
+                "vertices": vertices,
             }
         )
     return out
@@ -1025,8 +1046,10 @@ def _format_one_cluster(c: dict) -> str:
     text += (
         f"; peak z = {c['zmax']:.2f} at MNI ({x:.0f}, {y:.0f}, {zz:.0f})"
     )
-    if c["peak_label"]:
-        text += f" in {_roi_display_name(c['peak_label'])}"
+    if c["peak_id"] is None:
+        text += "; volumetric peak label unavailable"
+    elif c["peak_id"]:
+        text += f" in {_roi_display_name(DESTRIEUX_ROIS[c['peak_id'] - 1])}"
     else:
         text += "; peak outside the Destrieux cortical parcels"
     return text
@@ -1046,45 +1069,45 @@ def format_cluster_stats_clause(clusters: list[dict]) -> str:
     return f"{noun}. " + " ".join(numbered)
 
 
-def format_cluster_stats_paragraph(
-    nifti_nogo: Path, nifti_dat: Path
-) -> str:
-    return (
-        "Cluster statistics (GRF FWE). "
-        f"(a) {format_cluster_stats_clause(feat_clusters(nifti_nogo))} "
-        f"(b) {format_cluster_stats_clause(feat_clusters(nifti_dat))}"
-    )
-
-
-def _format_cluster_roi_list(hits: list[tuple[str, int]]) -> str:
+def _format_cluster_roi_list(hits: dict[int, int] | None) -> str:
+    if hits is None:
+        return "unavailable"
     if not hits:
-        return "no Destrieux cortical parcels"
-    return ", ".join(_roi_short_with_id(roi) for roi, _n in hits)
-
-
-def format_cluster_destrieux_clause(
-    by_cluster: OrderedDict[int, list[tuple[str, int]]]
-) -> str:
-    if not by_cluster:
-        return "no clusters."
-    if len(by_cluster) == 1:
-        cid, hits = next(iter(by_cluster.items()))
-        return f"Cluster {cid}: {_format_cluster_roi_list(hits)}."
-    parts = [
-        f"Cluster {cid}: {_format_cluster_roi_list(hits)}"
-        for cid, hits in by_cluster.items()
-    ]
-    return " ".join(f"{part}." for part in parts)
-
-
-def format_cluster_destrieux_paragraph(
-    nifti_nogo: Path, nifti_dat: Path
-) -> str:
-    return (
-        "Destrieux parcels by cluster (short name, Table 1 ID). "
-        f"(a) {format_cluster_destrieux_clause(rois_by_cluster(nifti_nogo))} "
-        f"(b) {format_cluster_destrieux_clause(rois_by_cluster(nifti_dat))}"
+        return "no labeled overlap"
+    return ", ".join(
+        f"{DESTRIEUX_ROIS[i - 1]} ({i}): {hits[i]}" for i in sorted(hits)
     )
+
+
+def _compare_parcels(voxels, vertices) -> str:
+    if voxels is None or vertices is None:
+        return "comparison unavailable"
+    if not voxels and not vertices:
+        return "no labeled overlap by either method"
+    if voxels.keys() == vertices.keys():
+        return "same parcel IDs"
+    differences = []
+    for method, ids in (
+        ("volume", voxels.keys() - vertices.keys()),
+        ("surface", vertices.keys() - voxels.keys()),
+    ):
+        if ids:
+            differences.append(f"{method} only: " + ", ".join(map(str, sorted(ids))))
+    return "; ".join(differences)
+
+
+def format_cluster_destrieux_clause(panel: str, clusters: list[dict]) -> str:
+    if not clusters:
+        return f"({panel}) No clusters."
+    lines = []
+    for c in clusters:
+        voxels, vertices = c["voxels"], c["vertices"]
+        lines.extend([
+            f"({panel}) Cluster {c['index']} — {_compare_parcels(voxels, vertices)}.",
+            f"  Volume (voxels): {_format_cluster_roi_list(voxels)}.",
+            f"  Surface (vertices): {_format_cluster_roi_list(vertices)}.",
+        ])
+    return "\n".join(lines)
 
 
 def write_2x2_legend(
@@ -1095,10 +1118,16 @@ def write_2x2_legend(
     vmax: float,
     nifti_nogo: Path,
     nifti_dat: Path,
+    subjects_dir: Path,
+    parcel_labels: dict[str, np.ndarray] | None,
+    destrieux_atlas: Path | None = None,
 ) -> None:
     """Write a figure legend next to the 2×2 PNG/PDF/SVG."""
     nogo_hits, nogo_n = cluster_roi_hits("AT-seen-no-go", seed, nifti_nogo)
     dat_hits, dat_n = cluster_roi_hits("dAT-seen", seed, nifti_dat)
+    atlas = _load_destrieux_volume(destrieux_atlas)
+    nogo = feat_clusters(nifti_nogo, atlas, subjects_dir, parcel_labels)
+    dat = feat_clusters(nifti_dat, atlas, subjects_dir, parcel_labels)
     n_clause = format_group_n(
         group_n_from_thresh(nifti_nogo),
         group_n_from_thresh(nifti_dat),
@@ -1110,14 +1139,22 @@ def write_2x2_legend(
         "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05). "
         "Black outlines mark cluster boundaries.\n"
         "\n"
+        "Study ROI masks and theory membership.\n"
         f"(a) AT-seen-no-go {seed}. "
         f"{format_cluster_roi_sentence(nogo_hits, nogo_n)}\n"
         f"(b) dAT-seen {seed}. "
         f"{format_cluster_roi_sentence(dat_hits, dat_n)}\n"
         "\n"
-        f"{format_cluster_stats_paragraph(nifti_nogo, nifti_dat)}\n"
+        "Cluster statistics (GRF FWE; volumetric peak labels). "
+        f"(a) {format_cluster_stats_clause(nogo)} "
+        f"(b) {format_cluster_stats_clause(dat)}\n"
         "\n"
-        f"{format_cluster_destrieux_paragraph(nifti_nogo, nifti_dat)}\n"
+        "Destrieux parcels by FEAT cluster (short name, Table 1 ID; hemispheres pooled). "
+        "Volume: CANlab MNI152NLin2009cAsym, nearest-neighbor on the FEAT grid. "
+        "Surface: fsaverage aparc.a2009s, positive vertices after linear projection "
+        "onto both pial surfaces. Agreement compares parcel IDs, not counts.\n"
+        f"{format_cluster_destrieux_clause('a', nogo)}\n"
+        f"{format_cluster_destrieux_clause('b', dat)}\n"
     )
     dest.write_text(text, encoding="utf-8")
     print(f">> {dest.name}  {n_clause}")
@@ -1128,6 +1165,13 @@ def parse_args() -> argparse.Namespace:
         description="Inflated plots of positive gPPI clusters (dAT-seen, AT-seen-no-go)"
     )
     p.add_argument("--seed", default=DEFAULT_SEED, help="gPPI seed (default FFA)")
+    p.add_argument(
+        "--destrieux-atlas",
+        type=Path,
+        default=os.environ.get("DESTRIEUX_ATLAS") or None,
+        help="Local CANlab destrieux_fmriprep20_atlas_regions.img with adjacent "
+             ".hdr (default: $DESTRIEUX_ATLAS or download once and cache)",
+    )
     p.add_argument(
         "--out-dir",
         default="",
@@ -1231,6 +1275,7 @@ def main() -> int:
         vmax=args.vmax,
         subjects_dir=subjects_dir,
         seed=seed,
+        destrieux_atlas=args.destrieux_atlas,
     )
 
     print(f">> wrote figures under {out_dir}")
