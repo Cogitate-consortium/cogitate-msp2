@@ -243,22 +243,10 @@ def _project_mesh(vertices, faces, face_colors, view, brain_alpha=1):
     return t[zorder, :], fcolor[zorder, :]
 
 
-def _outline_segments_xy(
-    vertices, faces, outline_edges, view, grid=384, z_slack=0.02
-):
-    """Project visible boundary edges to 2D segments (depth-culled).
-
-    Smaller projected ``z`` is closer to the camera (same convention as mesh
-    paint order). Edges whose midpoint sits behind the local surface z-buffer
-    are dropped so outlines do not show through the brain.
-    """
-    if outline_edges is None:
+def _visible_segments_xy(xy, z, segments, grid=384, z_slack=0.02):
+    """Discard projected line segments whose midpoints lie behind the surface."""
+    if not len(segments):
         return None
-    edges = np.asarray(outline_edges)
-    if edges.size == 0:
-        return None
-    xy, z = _project_vertices_xy(vertices, view)
-
     # Coarse front-most z-buffer from all mesh vertices (smaller z = closer).
     g = int(grid)
     zbuf = np.full((g, g), np.inf, dtype=np.float64)
@@ -275,14 +263,62 @@ def _outline_segments_xy(
         ),
     )
 
-    # Front-facing triangles in this 2D projection (positive signed area).
+    mid = segments.mean(axis=1)
+    mx = np.clip(((mid[:, 0] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    my = np.clip(((mid[:, 1] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
+    visible = mid[:, 2] <= zbuf[my, mx] + z_slack
+    return segments[visible, :, :2] if np.any(visible) else None
+
+
+def _front_faces(xy, faces):
+    """Front-facing triangles in this projection have positive signed area."""
     a = xy[faces[:, 0]]
     b = xy[faces[:, 1]]
     c = xy[faces[:, 2]]
     signed = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (
         c[:, 0] - a[:, 0]
     )
-    front_face = signed > 0
+    return signed > 0
+
+
+def _parcel_segments_xy(vertices, faces, labels, view):
+    """Trace boundaries between vertex labels without recoloring the mesh."""
+    labels = np.asarray(labels)
+    if labels.shape != (len(vertices),):
+        raise ValueError("Parcellation must have one label per surface vertex")
+    xy, z = _project_vertices_xy(vertices, view)
+    triangles = faces[_front_faces(xy, faces)]
+    values = labels[triangles]
+    crossed = values != np.roll(values, -1, axis=1)
+    counts = crossed.sum(axis=1)
+    xyz = np.column_stack((xy, z))
+
+    # Two parcels: connect the midpoints of the two edges that change label.
+    # Three parcels: join each such midpoint to the triangle's center.
+    pieces = []
+    for count in (2, 3):
+        selected = counts == count
+        points = xyz[triangles[selected]]
+        mids = (points + np.roll(points, -1, axis=1)) / 2
+        if count == 2:
+            pieces.append(mids[crossed[selected]].reshape(-1, 2, 3))
+        else:
+            centers = np.repeat(points.mean(axis=1), 3, axis=0)
+            pieces.append(np.stack((mids.reshape(-1, 3), centers), axis=1))
+    return _visible_segments_xy(xy, z, np.concatenate(pieces))
+
+
+def _outline_segments_xy(
+    vertices, faces, outline_edges, view, grid=384, z_slack=0.02
+):
+    """Project visible cluster boundary edges to 2D segments (depth-culled)."""
+    if outline_edges is None:
+        return None
+    edges = np.asarray(outline_edges)
+    if edges.size == 0:
+        return None
+    xy, z = _project_vertices_xy(vertices, view)
+    front_face = _front_faces(xy, faces)
 
     # Map each outline edge → neighboring face ids (built only for outline edges).
     face_edges = np.stack(
@@ -313,14 +349,8 @@ def _outline_segments_xy(
         [key_to_front.get(int(k), False) for k in outline_keys], dtype=bool
     )
 
-    mid_xy = xy[edges].mean(axis=1)
-    mid_z = z[edges].mean(axis=1)
-    mx = np.clip(((mid_xy[:, 0] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
-    my = np.clip(((mid_xy[:, 1] + 1.0) * 0.5 * (g - 1)).astype(int), 0, g - 1)
-    visible = front_edge & (mid_z <= zbuf[my, mx] + z_slack)
-    if not np.any(visible):
-        return None
-    return xy[edges[visible]]
+    segments = np.column_stack((xy, z))[edges[front_edge]]
+    return _visible_segments_xy(xy, z, segments, grid, z_slack)
 
 
 def _add_outline_lines(ax, segments, color="black", linewidth=0.55):
@@ -434,12 +464,13 @@ def _render_mesh_panel_rgba(
     panel_size=4.0,
     outline_edges=None,
     outline_linewidth=0.55,
+    parcel_labels=None,
 ):
     """Render one mesh view to a tightly cropped opaque RGB/A uint8 array.
 
     Uses the same non-antialiased PolyCollection as the single-hemi path so
     overlapping faces do not leave translucent AA fringe. Cluster outlines are
-    drawn as antialiased boundary edge lines.
+    drawn over optional blue parcellation boundaries.
     """
     fig = plt.figure(figsize=(panel_size, panel_size), dpi=dpi, facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1], frameon=False, aspect=1, xticks=[], yticks=[])
@@ -458,6 +489,13 @@ def _render_mesh_panel_rgba(
         linewidth=0,
     )
     ax.add_collection(collection)
+    if parcel_labels is not None:
+        _add_outline_lines(
+            ax,
+            _parcel_segments_xy(vertices, faces, parcel_labels, view),
+            color="#00c8f0",
+            linewidth=0.28,
+        )
     _add_outline_lines(
         ax,
         _outline_segments_xy(vertices, faces, outline_edges, view),

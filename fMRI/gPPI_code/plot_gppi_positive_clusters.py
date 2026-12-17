@@ -3,8 +3,9 @@
 
 Positive = 3rd-level thresh_zstat1 (pref > nonpref). Conditions with FFA
 clusters: dAT-seen and AT-seen-no-go. Maps come from the 3rd-level .gfeat.
-Also writes a 1×3 strip and a 2×2 layout (AT-seen-no-go medials on top,
-dAT-seen lh lateral bottom-right, colorbar bottom-left).
+Writes a 2×2 layout (AT-seen-no-go medials on top, dAT-seen lh lateral
+bottom-right) and a separate ``_destrieux`` copy with cyan parcel borders
+from ``fsaverage/label/{lh,rh}.aparc.a2009s.annot``.
 
 Usage:
   python3 gPPI_code/plot_gppi_positive_clusters.py
@@ -401,7 +402,7 @@ def _mesh_kwargs(
     )
 
 
-def _nogo_medial_dat_lh_panels(
+def _nogo_medial_dat_lh_meshes(
     nifti_nogo: Path,
     nifti_dat: Path,
     *,
@@ -409,10 +410,8 @@ def _nogo_medial_dat_lh_panels(
     vmin: float,
     vmax: float,
     subjects_dir: Path,
-    dpi: int = 300,
-    outline_linewidth: float = 0.55,
-) -> tuple[list, list, int]:
-    """Render AT-seen-no-go lh/rh medial and dAT-seen lh lateral panels."""
+) -> tuple[list, list]:
+    """Project the volumes once for both the plain and outlined figures."""
     common_nogo = _mesh_kwargs(
         nifti_nogo, cmap=cmap, vmin=vmin, vmax=vmax, subjects_dir=subjects_dir
     )
@@ -423,35 +422,10 @@ def _nogo_medial_dat_lh_panels(
     mesh_nogo_rh = plot_brain(hemi="rh", **common_nogo)
     mesh_dat_lh = plot_brain(hemi="lh", **common_dat)
 
-    panel_dpi = max(int(dpi), 300)
-    panels = [
-        _render_mesh_panel_rgba(
-            mesh_nogo_lh["vertices"],
-            mesh_nogo_lh["faces"],
-            mesh_nogo_lh["face_colors"],
-            VIEW_STRINGS["lh"]["medial"],
-            dpi=panel_dpi,
-            outline_edges=mesh_nogo_lh.get("outline_edges"),
-            outline_linewidth=outline_linewidth,
-        ),
-        _render_mesh_panel_rgba(
-            mesh_nogo_rh["vertices"],
-            mesh_nogo_rh["faces"],
-            mesh_nogo_rh["face_colors"],
-            VIEW_STRINGS["rh"]["medial"],
-            dpi=panel_dpi,
-            outline_edges=mesh_nogo_rh.get("outline_edges"),
-            outline_linewidth=outline_linewidth,
-        ),
-        _render_mesh_panel_rgba(
-            mesh_dat_lh["vertices"],
-            mesh_dat_lh["faces"],
-            mesh_dat_lh["face_colors"],
-            VIEW_STRINGS["lh"]["lateral"],
-            dpi=panel_dpi,
-            outline_edges=mesh_dat_lh.get("outline_edges"),
-            outline_linewidth=outline_linewidth,
-        ),
+    meshes = [
+        (mesh_nogo_lh, "lh", "medial"),
+        (mesh_nogo_rh, "rh", "medial"),
+        (mesh_dat_lh, "lh", "lateral"),
     ]
     specs = [
         {
@@ -465,7 +439,23 @@ def _nogo_medial_dat_lh_panels(
             "title": "z-value",
         }
     ]
-    return panels, specs, panel_dpi
+    return meshes, specs
+
+
+def _render_panels(meshes, dpi, outline_linewidth=0.55, parcel_labels=None):
+    return [
+        _render_mesh_panel_rgba(
+            mesh["vertices"],
+            mesh["faces"],
+            mesh["face_colors"],
+            VIEW_STRINGS[hemi][view],
+            dpi=dpi,
+            outline_edges=mesh.get("outline_edges"),
+            outline_linewidth=outline_linewidth,
+            parcel_labels=None if parcel_labels is None else parcel_labels[hemi],
+        )
+        for mesh, hemi, view in meshes
+    ]
 
 
 def plot_nogo_medial_dat_lh_lateral(
@@ -481,15 +471,16 @@ def plot_nogo_medial_dat_lh_lateral(
 ) -> None:
     """L→R: AT-seen-no-go lh/rh medial, then dAT-seen lh lateral."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
-    panels, specs, panel_dpi = _nogo_medial_dat_lh_panels(
+    meshes, specs = _nogo_medial_dat_lh_meshes(
         nifti_nogo,
         nifti_dat,
         cmap=cmap,
         vmin=vmin,
         vmax=vmax,
         subjects_dir=subjects_dir,
-        dpi=dpi,
     )
+    panel_dpi = max(int(dpi), 300)
+    panels = _render_panels(meshes, panel_dpi)
     grid = _compose_panel_row(panels, gap_x=50)
     _savefig_rgb_grid(
         grid,
@@ -517,17 +508,41 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
 ) -> None:
     """2×2: AT-seen-no-go medials on top; colorbar BL; dAT-seen lh lateral BR."""
     save_file.parent.mkdir(parents=True, exist_ok=True)
-    panels, specs, panel_dpi = _nogo_medial_dat_lh_panels(
+    meshes, specs = _nogo_medial_dat_lh_meshes(
         nifti_nogo,
         nifti_dat,
         cmap=cmap,
         vmin=vmin,
         vmax=vmax,
         subjects_dir=subjects_dir,
-        dpi=dpi,
-        # 2×2 is ~2/3 the width of the 1×3 strip; thinner stroke keeps
-        # on-screen outline weight matched when figures are viewed at similar size.
-        outline_linewidth=0.35,
+    )
+    panel_dpi = max(int(dpi), 300)
+    _save_2x2(meshes, specs, panel_dpi, save_file, seed)
+    write_2x2_legend(
+        save_file,
+        seed=seed,
+        vmin=vmin,
+        vmax=vmax,
+        nifti_nogo=nifti_nogo,
+        nifti_dat=nifti_dat,
+    )
+
+    label_dir = subjects_dir / "fsaverage" / "label"
+    parcel_labels = {}
+    for hemi in ("lh", "rh"):
+        annot = label_dir / f"{hemi}.aparc.a2009s.annot"
+        if not annot.is_file():
+            print(f"WARN: skipping Destrieux figure; missing {annot}", file=sys.stderr)
+            return
+        parcel_labels[hemi], _, _ = nib.freesurfer.read_annot(str(annot))
+    outlined = save_file.with_name(f"{save_file.stem}_destrieux{save_file.suffix}")
+    print(f">> {outlined.name}  (cyan: Destrieux; black: clusters)")
+    _save_2x2(meshes, specs, panel_dpi, outlined, seed, parcel_labels)
+
+
+def _save_2x2(meshes, specs, panel_dpi, save_file, seed, parcel_labels=None):
+    panels = _render_panels(
+        meshes, panel_dpi, outline_linewidth=0.35, parcel_labels=parcel_labels
     )
     grid, layout = _compose_2x2_corner_empty(
         panels[0],
@@ -549,25 +564,17 @@ def plot_nogo_medial_dat_lh_lateral_2x2(
         panel_labels=[
             {
                 "letter": "a",
-                "title": "AT-seen-no-go FFA",
+                "title": f"AT-seen-no-go {seed}",
                 "rect": layout["a"],
             },
             {
                 "letter": "b",
-                "title": "dAT-seen FFA",
+                "title": f"dAT-seen {seed}",
                 "rect": layout["b"],
             },
         ],
     )
     plt_close()
-    write_2x2_legend(
-        save_file,
-        seed=seed,
-        vmin=vmin,
-        vmax=vmax,
-        nifti_nogo=nifti_nogo,
-        nifti_dat=nifti_dat,
-    )
 
 
 def _masks_dir() -> Path:
