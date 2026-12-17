@@ -365,8 +365,6 @@ def group_n_from_thresh(nifti: Path) -> int | None:
 
 
 def format_group_n(n_nogo: int | None, n_dat: int | None) -> str:
-    if n_nogo is not None and n_dat is not None and n_nogo == n_dat:
-        return f"n = {n_nogo}"
     parts = []
     if n_nogo is not None:
         parts.append(f"AT-seen-no-go n = {n_nogo}")
@@ -1339,9 +1337,9 @@ def write_2x2_legend(
     dest = save_file.with_suffix(".txt")
     text = (
         "Cluster-corrected fMRI generalized psychophysiological interaction "
-        f"(gPPI; {n_clause}) connectivity from the {seed} seed "
-        "(preferred > non-preferred; cluster-forming z >= 3.1, cluster p < 0.05).\n"
-        "Black outlines mark cluster boundaries.\n"
+        f"(gPPI; {n_clause}) connectivity from the {seed} seed.\n"
+        "Black outlines mark cluster boundaries "
+        "(cluster-forming z >= 3.1, cluster p < 0.05).\n"
         "\n"
         "Study ROI masks and theory membership.\n"
         f"(a) AT-seen-no-go {seed}.\n"
