@@ -832,13 +832,16 @@ def outside_study_mask_parcels(
     return dict(zip(ids.tolist(), counts.tolist()))
 
 
-def _parcel_label(short: str, long_name: str, atlas: str, rid: int) -> str:
-    return f"{long_name} [{short}, {atlas} ID {rid}]"
+def _parcel_label(
+    short: str, long_name: str, atlas: str, rid: int, *, include_short: bool = True
+) -> str:
+    prefix = f"{short}, " if include_short else ""
+    return f"{long_name} [{prefix}{atlas} ID {rid}]"
 
 
-def _destrieux_label(rid: int) -> str:
+def _destrieux_label(rid: int, *, include_short: bool = True) -> str:
     roi = DESTRIEUX_ROIS[rid - 1]
-    return _parcel_label(roi, ROI_LONG_NAMES[roi], "Destrieux", rid)
+    return _parcel_label(roi, ROI_LONG_NAMES[roi], "Destrieux", rid, include_short=include_short)
 
 
 def _join_roi_names(names: list[str]) -> str:
@@ -1083,17 +1086,13 @@ def _load_cerebellar_volume(path: Path | None) -> nib.Nifti1Image | None:
     return nib.load(str(path))
 
 
-def _cerebellar_label(atlas, mni) -> str | None:
+def _cerebellar_id(atlas, mni) -> int | None:
     """Sample the reported whole-cluster peak, without searching nearby voxels."""
     ijk = np.rint(nib.affines.apply_affine(np.linalg.inv(atlas.affine), mni)).astype(int)
     if np.any(ijk < 0) or np.any(ijk >= atlas.shape):
         return None
     # The scaled uint8 image represents integer labels approximately (e.g. 1.976 ≈ 2).
-    rid = round(float(atlas.dataobj[tuple(ijk)]))
-    names = CEREBELLAR_LABELS[rid]
-    if names is None:
-        return None
-    return _parcel_label(*names, "SUIT", rid)
+    return round(float(atlas.dataobj[tuple(ijk)])) or None
 
 
 def _label_counts(ids: np.ndarray) -> dict[int, int]:
@@ -1200,8 +1199,8 @@ def feat_clusters(
                 "zmax": rec["zmax"],
                 "mni": mni,
                 "peak_id": peak,
-                "cerebellar_label": (
-                    _cerebellar_label(cerebellum, mni) if cerebellum is not None else None
+                "cerebellar_id": (
+                    _cerebellar_id(cerebellum, mni) if cerebellum is not None else None
                 ),
                 "cortical_peak": cortical_peak,
                 "voxels": voxels,
@@ -1216,22 +1215,26 @@ def _peak_location(zmax, mni) -> str:
     return f"z = {zmax:.2f} at MNI ({coords})"
 
 
+def _whole_cluster_peak(c: dict, *, include_short: bool = True) -> str:
+    peak = _peak_location(c["zmax"], c["mni"])
+    rid = c["cerebellar_id"]
+    if rid:
+        label = _parcel_label(*CEREBELLAR_LABELS[rid], "SUIT", rid, include_short=include_short)
+        return f"{peak} in the cerebellum ({label})"
+    if c["peak_id"] is None:
+        return f"{peak}; volumetric peak label unavailable"
+    if c["peak_id"]:
+        return f"{peak} in {_destrieux_label(c['peak_id'], include_short=include_short)}"
+    return f"{peak}; peak outside the Destrieux cortical parcels"
+
+
 def _format_one_cluster(c: dict) -> str:
     text = (
         f"k = {c['n_voxels']} voxels ({c['mm3']:.0f} mm³)"
     )
     if c["p"] is not None:
         text += f"; {_fmt_cluster_p(c['p'])}"
-    text += f"; whole-cluster peak {_peak_location(c['zmax'], c['mni'])}"
-    if c["cerebellar_label"]:
-        text += f" in the cerebellum ({c['cerebellar_label']})"
-    elif c["peak_id"] is None:
-        text += "; volumetric peak label unavailable"
-    elif c["peak_id"]:
-        text += f" in {_destrieux_label(c['peak_id'])}"
-    else:
-        text += "; peak outside the Destrieux cortical parcels"
-    return text
+    return f"{text}; whole-cluster peak {_whole_cluster_peak(c)}"
 
 
 def _format_cortical_peaks(clusters: list[dict]) -> str:
@@ -1304,6 +1307,60 @@ def format_cluster_destrieux_clause(panel: str, clusters: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _ready_roi_sentences(voxels: dict[int, int]) -> list[str]:
+    """Classify this cluster's volumetric parcels, not the panel-wide mask hits."""
+    groups: dict[str, list[str]] = {}
+    other = []
+    for rid in sorted(voxels):
+        roi = DESTRIEUX_ROIS[rid - 1]
+        name = _destrieux_label(rid, include_short=False)
+        if roi in THEORY_ROIS:
+            groups.setdefault(_roi_membership_heading(roi), []).append(name)
+        else:
+            other.append(name)
+
+    lines = []
+    if groups:
+        listed = [f"{_join_roi_names(names)} ({heading})" for heading, names in groups.items()]
+        lines.append("The cluster overlapped the following theory-listed ROIs: " + "; ".join(listed) + ".")
+    else:
+        lines.append("The cluster did not overlap any Destrieux ROI on the theory lists.")
+    if other:
+        lines.append(f"ROIs not on any theory list included {_join_roi_names(other)}.")
+    else:
+        lines.append("All overlapping Destrieux ROIs were on a theory list.")
+    return lines
+
+
+def _ready_panel(panel: str, condition: str, seed: str, clusters: list[dict]) -> str:
+    lines = [f"({panel}) {condition} {seed}."]
+    if not clusters:
+        lines.append("No significant clusters were found.")
+    elif len(clusters) == 1:
+        lines.append("One significant cluster was found.")
+    else:
+        lines.append(f"{len(clusters)} significant clusters were found.")
+
+    for c in clusters:
+        p = _fmt_cluster_p(c["p"]) if c["p"] is not None else "p unavailable"
+        lines.append(
+            f"Cluster {c['index']} (cluster-corrected {p}) had a whole-cluster peak of "
+            f"{_whole_cluster_peak(c, include_short=False)}."
+        )
+        if c["voxels"] is None:
+            lines.append("The Destrieux peak and ROI overlap could not be determined.")
+        elif not c["voxels"]:
+            lines.append("The cluster did not overlap any Destrieux cortical parcel.")
+        else:
+            zmax, mni, rid = c["cortical_peak"]
+            lines.append(
+                f"Within Destrieux cortical parcels, the peak was {_peak_location(zmax, mni)} "
+                f"in {_destrieux_label(rid, include_short=False)}."
+            )
+            lines.extend(_ready_roi_sentences(c["voxels"]))
+    return "\n".join(lines)
+
+
 def write_2x2_legend(
     save_file: Path,
     *,
@@ -1364,6 +1421,11 @@ def write_2x2_legend(
         "Agreement compares parcel IDs, not counts.\n"
         f"{format_cluster_destrieux_clause('a', nogo)}\n"
         f"{format_cluster_destrieux_clause('b', dat)}\n"
+        "\n"
+        "Ready text:\n"
+        f"{_ready_panel('a', 'AT-seen-no-go', seed, nogo)}\n"
+        "\n"
+        f"{_ready_panel('b', 'dAT-seen', seed, dat)}\n"
     )
     dest.write_text(text, encoding="utf-8")
     print(f">> {dest.name}  {n_clause}")
