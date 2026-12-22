@@ -3,12 +3,10 @@ from contextlib import contextmanager
 import math
 import os
 from pathlib import Path
-import shutil
-import tempfile
 
 import nibabel as nib
 
-from gPPI_code.pppi_scratch import GIB, check_ram, scratch_margin
+from gPPI_code.pppi_scratch import reserve, scratch_margin
 
 
 def peak_bytes(runs):
@@ -22,39 +20,6 @@ def peak_bytes(runs):
         raw = math.prod(image.shape) * image.get_data_dtype().itemsize
         peak = max(peak, retained + raw + volume)
     return math.ceil(peak * 1.2)
-
-
-@contextmanager
-def reserve(base, needed, margin):
-    """Serialize admission, not GLMs. A killed process releases its file lock."""
-    import fcntl
-
-    with tempfile.NamedTemporaryFile(dir=base, prefix="claim-") as claim:
-        with (base / "admission.lock").open("a") as gate:
-            fcntl.flock(gate, fcntl.LOCK_EX)
-            pending = 0
-            for other in base.glob("claim-*"):
-                if other == Path(claim.name):
-                    continue
-                try:
-                    with other.open("rb") as f:
-                        try:
-                            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        except BlockingIOError:
-                            pending += int(f.read())
-                except FileNotFoundError:
-                    pass  # Another GLM just finished.
-            free = shutil.disk_usage(base).free
-            if free < needed + pending + margin:
-                raise RuntimeError(
-                    f"Insufficient scratch space on {base}: {free/GIB:.1f} GiB free, "
-                    f"{needed/GIB:.1f} required, {pending/GIB:.1f} reserved by other GLMs, "
-                    f"{margin/GIB:.1f} headroom. Check retained attempts or reduce concurrency.")
-            check_ram(base, needed + pending)
-            claim.write(str(needed).encode())
-            claim.flush()
-            fcntl.flock(claim, fcntl.LOCK_EX)
-        yield
 
 
 def private_base(root):
@@ -78,8 +43,7 @@ def scan_directory(work, record):
         return
     margin = scratch_margin(root)
     base = private_base(root)
-    with reserve(base, peak_bytes(record["runs"]), margin):
-        scans = Path(tempfile.mkdtemp(prefix=record["subject"] + "-", dir=base))
+    with reserve(base, peak_bytes(record["runs"]), margin, work=work) as scans:
         (scans / ".attempt").write_text(str(work), encoding="utf-8")
         yield scans
 

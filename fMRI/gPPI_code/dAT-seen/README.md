@@ -66,6 +66,7 @@ Only uncompressed, split and smoothed BOLD images use scratch. The permanent att
 
 - `GPPI_SCRATCH_ROOT`: absolute parent directory for private per-attempt scratch. Wish defaults to `/dev/shm`; SLURM uses `SLURM_TMPDIR` if set, otherwise `/tmp`. Use `work` to keep scans permanently in the attempt.
 - `GPPI_SCRATCH_RESERVE_GIB`: minimum free headroom in whole GiB (default 50 for `/tmp`, 25 for `/dev/shm`, 0 for other job-local `SLURM_TMPDIR` paths). Before starting SPM12, the worker estimates peak storage from BOLD headers plus 20% and accounts for concurrent GLMs sharing the same user and scratch root. This is an admission check, not a filesystem quota.
+- `GPPI_SCRATCH_WAIT_SECONDS`: maximum wait per participant before starting a GLM (Wish: 3600 seconds; SLURM: 0 unless exported). When disk space or RAM is insufficient, retry every 30 seconds or at the deadline, whichever comes first. Waiting holds a worker slot but no space reservation or admission lock. Set `0` to fail immediately. Configuration and mount errors are not retried.
 - `GPPI_KEEP_SCRATCH=1` disables cleanup for that execution. By default (`0`), the worker deletes only its own generated scans after both FFA and LOC pass QC and their exported contrasts are recorded. Failures and missing or excluded seeds retain the scans for inspection. Check the recorded paths and disk usage before retrying or scaling up. System cleanup or SLURM job teardown can still remove temporary files.
 
 After cleanup, group inference, design inspection and contrast maps remain available. Operations that read smoothed time series (including new seed extraction) require a fresh fit. Do not move SPM directories or substitute unrelated scans.
@@ -79,13 +80,16 @@ export GPPI_NJOBS=6
 export GPPI_GROUP_NJOBS=8
 export GPPI_SCRATCH_ROOT=/dev/shm
 export GPPI_SCRATCH_RESERVE_GIB=25
+export GPPI_SCRATCH_WAIT_SECONDS=3600
 export GPPI_RAM_RESERVE_GIB=50
 export GPPI_KEEP_SCRATCH=0
 df -h /dev/shm
 free -h
 ```
 
-`/dev/shm` is shared, volatile tmpfs, not extra RAM. The [admission checks](../pppi_scratch.py) require tmpfs and enough room for the estimated scans plus pending claims under **both** limits: leave 25 GiB free on the filesystem and 50 GiB in Linux `MemAvailable` for MATLAB, other users and the OS. These default margins are independent, not added together. Workers stop on insufficient capacity instead of falling back to disk. Check site and job memory limits separately: host `MemAvailable` does not account for individual job quotas. Monitor swap and available RAM during the run.
+`/dev/shm` is shared, volatile tmpfs, not extra RAM. The [admission checks](../pppi_scratch.py) require tmpfs and enough room for the estimated scans plus pending claims under **both** limits: leave 25 GiB free on the filesystem and 50 GiB in Linux `MemAvailable` for MATLAB, other users and the OS. The margins are independent, not added together. Each active GLM reserves its estimated peak minus the blocks already allocated to its retained smoothed volumes. Temporary split and decompressed files do not reduce the reservation. Workers never silently fall back to disk. Check site and job memory limits separately: host `MemAvailable` does not account for individual job quotas.
+
+On Wish, run `watch -n 30 -x bash "$run" monitor` in another shell configured with the same paths and cohort. `sub-<code>/admission.json` reports waiting or failed admission without overwriting a prior `current.json`. A wait without an update for more than 90 seconds is marked stale; inspect `logs/sub-<code>.log`. After the original launcher exits, rerun `bash "$run" subjects` without `--force` to retry missing fits. Use the same Git checkout with its history so the worker can verify pre-update signatures. No scratch cleanup is required for attempts that timed out before starting MATLAB.
 
 Keep the same scratch root when [cleaning failed attempts](#clear-failed-scratch). Retained scans consume shared memory until removed or the filesystem is reset; a reboot prevents resume. Changing scratch does not force a refit or relocate existing scans.
 

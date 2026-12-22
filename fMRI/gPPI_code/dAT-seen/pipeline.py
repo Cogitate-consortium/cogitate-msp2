@@ -13,15 +13,8 @@ import nibabel as nib
 from dat_inputs import HERE, OUTPUT, SEEDS, load_seed, participant, subjects
 from dat_group import SeedExcluded, export_seed, group_test
 from dat_scratch import check_owner, cleanup, scan_directory, volumes
+from gPPI_code.pppi_checkpoint import fit_signature, write_json
 from gPPI_code.pppi_group import group_jobs, permutation_settings, prepare_group
-
-
-def write_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False,
-                                     encoding="utf-8") as f:
-        json.dump(data, f, indent=2, allow_nan=False)
-    os.replace(f.name, path)
 
 
 @contextmanager
@@ -43,24 +36,8 @@ def tools():
     }
 
 
-def signature(record, *, pilot=False):
-    # Invalidate successful attempts when data, configuration or workers change.
-    digest = hashlib.sha256(json.dumps([record, tools()], sort_keys=True).encode())
-    for name in ("dat_inputs.py", "dat_group.py", "dat_scratch.py", "pipeline.py", "dat_glm.m",
-                 "dat_pppi.m", "dat_check_fit.m", "dat_stage.m"):
-        if pilot and name in ("dat_group.py", "pipeline.py"):
-            # These two files changed only group handling and checkpoint lookup.
-            # Reproduce the Wish pilot hash without relaxing input or fit checks.
-            revision = "cc920421e6529dfb7ca60b579e744ec639afbd89"
-            try:
-                source = subprocess.check_output(
-                    ["git", "show", f"{revision}:./{name}"], cwd=HERE, stderr=subprocess.DEVNULL)
-            except (OSError, subprocess.CalledProcessError):
-                return None  # No verifiable pilot history in a shallow clone/archive.
-            digest.update(source)
-        else:
-            digest.update((HERE / name).read_bytes())
-    return digest.hexdigest()
+def signature(record, *, previous=False, pilot=False):
+    return fit_signature(HERE, record, tools(), previous=previous, pilot=pilot)
 
 
 def matlab(work, stage):
@@ -85,7 +62,9 @@ def completed(record):
     if path.is_file():
         state = json.loads(path.read_text(encoding="utf-8"))
         if (state["status"] == "complete" and state.get("signature")
-                and (state["signature"] == signature(record) or state["signature"] == signature(record, pilot=True))
+                and (state["signature"] == signature(record)
+                     or state["signature"] == signature(record, previous=True)
+                     or state["signature"] == signature(record, pilot=True))
                 and (set(state["images"]) | set(state["excluded"])) == set(record["seeds"])
                 and all(Path(p).is_file() for p in state["images"].values())):
             return state
@@ -160,6 +139,8 @@ def archive_pppi(work, current):
 def run_subject(sub, force, resume_glm=False):
     directory = OUTPUT / sub
     with locked(directory):
+        admission = directory / "admission.json"
+        admission.unlink(missing_ok=True)
         record = participant(sub)
         if not usable(record):
             raise ValueError(f"{sub}: no usable runs or seeds at execution time")
@@ -209,6 +190,8 @@ def run_subject(sub, force, resume_glm=False):
             # Failure to acquire space must not displace an earlier checkpoint.
             if "scan_root" in state:
                 write_json(current, state)
+            elif state["status"] == "failed":
+                write_json(admission, dict(status="failed", work=str(work), reason=state["error"]))
         # Commit the verified results before touching any generated volumes.
         if scans != work and keep == "0" and set(state["images"]) == set(SEEDS):
             try:

@@ -7,6 +7,9 @@ export CODE_PATH="${CODE_PATH:-$root}"
 # shellcheck source=../../../demo_paths.sh
 source "$root/demo_paths.sh"
 source "$here/../wish_defaults.sh"
+if [[ ${1:-} == monitor ]]; then
+    exec "${PYTHON_BIN:-python3}" -B "$root/gPPI_code/monitor.py" AT-seen-go "${@:2}"
+fi
 if [[ ${1:-} == cleanup-failed ]]; then
     exec "${PYTHON_BIN:-python3}" "$root/gPPI_code/cleanup_failed_scratch.py" AT-seen-go "${@:2}"
 fi

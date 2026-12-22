@@ -1,6 +1,6 @@
 # fMRI Experiment 2 — Analysis Pipeline
 
-Code for COGITATE fMRI Experiment 2 (ses-V2): logfile → BIDS events, **fMRIPrep** preprocessing, GLM/FEAT analyses (activation, gPPI, FIR), EVC localizer ROIs, and decoding.
+Code for COGITATE fMRI Experiment 2 (ses-V2): logfile → BIDS events, **fMRIPrep** preprocessing, FEAT analyses (activation and FIR), [SPM/PPPI gPPI](#6-gppi), EVC localizer ROIs, and decoding.
 
 Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline)**. Later steps depend on outputs from earlier ones: create BIDS **`events.tsv`** from behavioural logs ([§1](#1-logfiles-and-checks-logfiles_and_checks)), then run **fMRIPrep** ([§2](#2-preprocessing-fmriprep)) before any FEAT analysis.
 
@@ -10,7 +10,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 ### Operating systems
 
-- **Linux** (bash + SLURM job scripts). Analyses were developed and run on an HPC Linux cluster (CentOS-compatible module environment). macOS/Windows are not supported for the FEAT pipelines. Hosts without a scheduler (e.g. Wish) use the `no_slurm/` copies under `gPPI_code/FSL_implementation/` and `EVC/` (`xargs -P`, not `sbatch`).
+- **Linux** (Bash, with or without SLURM). On hosts without a scheduler such as Wish, use `gPPI_code/no_slurm/` for SPM/PPPI and `EVC/no_slurm/` for EVC.
 
 ### Software dependencies
 
@@ -18,7 +18,8 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 | --------- | ---- | --------------- |
 | **SLURM** | Job submission (`sbatch`, job arrays) | Official pipelines; skip if using `no_slurm/` copies |
 | **Bash** | Pipeline wrapper scripts | Standard Linux bash |
-| **Python** | Most analysis scripts | **≥ 3.7** |
+| **Python** | Most analysis scripts | **≥ 3.7**; **≥ 3.10** for SPM/PPPI gPPI |
+| **MATLAB** | gPPI participant models (§6) | Licensed MATLAB, SPM12 for the task GLM, SPM8 with PPPIv13 for gPPI |
 | **FSL** | FEAT / `fslmeants` / `fslstats` / `fslmaths` | **6.x** (see tested versions) |
 | **fMRIPrep** | BOLD/anat preprocessing (required before FEAT) | **20.2.3** (see Analysis Pipeline §2) |
 | **FreeSurfer** | License for fMRIPrep; CLI tools for EVC masks (§3) | **6.x** (see Installation) |
@@ -28,7 +29,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 **Python packages (core pipelines):** `numpy`, `pandas`
 
-**Python packages (gPPI follow-up, §6):** `scipy` (`run_stats_evc_table.sh`); `nibabel`; `pingouin` (step 12 only)
+**Python packages (gPPI, §6):** `numpy`, `pandas`, `nibabel`, `nilearn` (tested with 0.12.1), `joblib`.
 
 **Python packages (decoding, §8):** `scikit-learn`, `scipy`, `nilearn`, `mne`, `matplotlib` — see [decoding/readme.md](decoding/readme.md)
 
@@ -46,7 +47,7 @@ Cluster modules used in the SLURM templates / job scripts:
 ### Hardware
 
 - **No specialized hardware** (e.g. GPU) is required.
-- A **multi-core Linux HPC with SLURM** is the intended environment for cohort-scale FEAT and decoding. Hosts without a scheduler use the `no_slurm/` copies (`xargs -P`; default 12 concurrent FEATs — see `hpc_no_scheduler.md`). Individual steps can run on a standard multi-core Linux workstation, but full-pipeline / multi-subject jobs need cluster CPU and memory (e.g. nibetaseries jobs request many cores and tens of GB RAM).
+- A **multi-core Linux HPC with SLURM** is the intended environment for cohort-scale FEAT and decoding. For SPM/PPPI on Wish, check available memory, scratch space and MATLAB licenses before running [§6](#6-gppi). The local launcher defaults to six concurrent participants.
 
 ---
 
@@ -63,13 +64,16 @@ This repository is analysis code only (no compiled package). Install the externa
 3. **FSL** — follow [FSL installation](https://fsl.fmrib.ox.ac.uk/fsl/docs/#/install/index); then e.g. `module load FSL` on HPC.
 4. **FreeSurfer** (EVC §3 only, after fMRIPrep) — `recon-all` and subject surfaces are produced under `{BIDS_ROOT}/derivatives/freesurfer` by fMRIPrep; you do **not** re-run FreeSurfer reconstruction for that. EVC mask scripts still call FreeSurfer binaries (e.g. `mri_label2vol`), so install or `module load` FreeSurfer **6.x** on the host for those steps: [Download and install](https://surfer.nmr.mgh.harvard.edu/fswiki/DownloadAndInstall).
 5. **ANTs** (EVC only) — [ANTsX/ANTs](https://github.com/ANTsX/ANTs).
-6. **Python packages** (core + optional BF / decoding):
+6. **Python packages** (core, gPPI and decoding):
    ```bash
-   pip install numpy pandas scipy nibabel pingouin
+   python3 -m pip install numpy pandas scipy nibabel
+   # Additional packages for SPM/PPPI gPPI (Python 3.10+):
+   python3 -m pip install nilearn==0.12.1 joblib
    # decoding (see decoding/readme.md for full list):
    # pip install scikit-learn scipy nilearn mne matplotlib
    ```
 7. **Decoding / nibetaseries** — [nibetaseries docs](https://nibetaseries.readthedocs.io/en/stable/) and [Singularity](https://docs.sylabs.io/guides/latest/user-guide/); on HPC often `module load nibetaseries/0.6.0`.
+8. **SPM/PPPI gPPI** — install SPM12 and SPM8 in separate directories. Set `PPPI_DIR` to the directory containing `createVec.m`, `defContrasts.m` and `PPPIv13/PPPI.m`. Each stage starts a fresh MATLAB process with the required SPM version. See [§6](#6-gppi) for paths and commands.
 
 **Typical install time on a normal desktop:** cloning the repo and installing the Python packages above usually takes **about 5–15 minutes**. Installing fMRIPrep (plus a FreeSurfer license), FSL, FreeSurfer tools for EVC, and/or ANTs from scratch is longer (often **30 minutes to a few hours**, depending on download speed); follow the linked guides.
 
@@ -83,7 +87,6 @@ This repository is analysis code only (no compiled package). Install the externa
 | BIDS dataset               | `/mnt/beegfs/XNAT/COGITATE/fMRI/phase_2/processed/bids` |
 | Raw behavioural log files  | `{RAW_DIR}` (see logfiles script)                       |
 | FFA/LOC seed masks (Exp 1) | `{BIDS_ROOT}/derivatives/gppi_seeds/sub-{code}/`        |
-| Theory ROI masks (gPPI 13/14 and conjunction) | `{BIDS_ROOT}/derivatives/masks/ICBM2009c_asym_nlin` (override with `$MASKS_PATH`) |
 
 
 
@@ -116,9 +119,8 @@ See **Sample data and demo** below.
 | `{BIDS_ROOT}/derivatives/fmriprep/`            | Preprocessed BOLD/anat (Analysis Pipeline §2)         |
 | `{BIDS_ROOT}/derivatives/freesurfer/`          | FreeSurfer reconstructions from fMRIPrep (§2)         |
 | `{BIDS_ROOT}/derivatives/regressoreventfiles/` | FSL 3-column event files and confounds                |
-| `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `gPPI_*/`, `FIR/`, `EVC/`) |
-| `{BIDS_ROOT}/derivatives/bf/`                  | gPPI group Bayes Factor maps and ROI summary CSVs     |
-| `{BIDS_ROOT}/derivatives/gppi/`                | EVC ROI means, frequentist 3rd-level ROI voxel counts |
+| `{BIDS_ROOT}/derivatives/spm_gppi/<analysis>/` | SPM/PPPI preflight, participant fits, QC, logs and Nilearn group maps |
+| `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `FIR/`, `EVC/`) |
 | `{CODE_PATH}/<pipeline>/fsf_files/`            | Generated FSF design files                            |
 | `{CODE_PATH}/<pipeline>/job_files/`            | SLURM submission markers and logs                     |
 
@@ -139,7 +141,7 @@ From the repo root:
 python generate_final_report.py
 ```
 
-Aggregates 3rd-level inclusion/failure reports for activation, FIR, and gPPI.
+Aggregates 3rd-level FEAT inclusion and failure reports. For SPM/PPPI, use the participant checkpoints and group dry run in [§6](#6-gppi).
 
 ---
 
@@ -168,15 +170,15 @@ python3 exp2_fMRI_logfile_extraction_and_checks.py --sub-code SC108
 
 **Main outputs:**
 
-- `{BIDS_ROOT}/sub-{code}/ses-V2/func/sub-{code}_ses-V2_task-{VG|VGR}_run-{N}_events.tsv`
+- `{BIDS_ROOT}/sub-{code}/ses-V2/func/sub-{code}_ses-V2_task-{VG|Replay}_run-{N}_events.tsv`
 - `{BIDS_ROOT}/derivatives/regressoreventfiles/sub-{code}/ses-V2/*_EV.txt`
-- `{BIDS_ROOT}/derivatives/logfilechecks/ses-V2/sub-{code}_ses-mri02_errorFlags.csv`
+- `{BIDS_ROOT}/derivatives/exclude/new/logfilechecks/ses-V2/sub-{code}_ses-mri02_errorFlags.csv` (when warnings are present)
 
 ---
 
 ### 2. Preprocessing (fMRIPrep)
 
-**fMRIPrep is a required step of this pipeline** (full dataset and demo). All FEAT analyses (EVC, activation, gPPI, FIR) and decoding assume preprocessed BOLD (and FreeSurfer derivatives) under `{BIDS_ROOT}/derivatives/fmriprep` and `{BIDS_ROOT}/derivatives/freesurfer`.
+**fMRIPrep is a required step of this pipeline** (full dataset and demo). SPM/PPPI gPPI, FEAT analyses and decoding use preprocessed BOLD under `{BIDS_ROOT}/derivatives/fmriprep`. Analyses requiring FreeSurfer derivatives expect them under `{BIDS_ROOT}/derivatives/freesurfer`.
 
 Run fMRIPrep on your BIDS root **after BIDS conversion** of imaging data. Prefer running **§1 first** so `events.tsv` already sit next to the BOLD files. Example using [fmriprep_sub](https://github.com/marcelzwiers/fmriprep_sub) / fMRIPrep **20.2.3** (same settings as COGITATE MSP1):
 
@@ -260,7 +262,7 @@ python3 02_run_fsf_feat_analyses.py
 
 Set `submit_jobs = False` in `02_run_fsf_feat_analyses.py` to generate FSFs only.
 
-**Shared helper:** `glm/identity_reg_for_2nd_lvl.sh` — creates dummy `reg/` in 1st-level `.feat` dirs (used by activation, gPPI, and FIR before 2nd level).
+**Shared helper:** `glm/identity_reg_for_2nd_lvl.sh` — creates dummy `reg/` in 1st-level `.feat` dirs for activation and FIR before 2nd level. SPM/PPPI gPPI requires only the confound-generation step above.
 
 ---
 
@@ -305,131 +307,98 @@ bash make_3rd_level_inclusion_report.sh
 
 
 
-### 6. gPPI (`gPPI_code/FSL_implementation/`)
+### 6. gPPI
 
-**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds. Implemented model: `gPPI_code/FSL_implementation/gPPI_analyses_description/gPPI_run.md`. Preregistration snapshot (not rewritten to match the code): `gPPI_planned.md`.
+Use **SPM12 → SPM8/PPPIv13 → Nilearn** for the three FFA and LOC analyses. Choose one analysis at a time. The commands below are identical apart from the analysis name:
 
-Pipelines are organized by task condition under `gPPI_code/FSL_implementation/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
+- [dAT-seen](gPPI_code/dAT-seen/README.md): VG runs 1–8, probed seen faces vs objects.
+- [AT-seen-go](gPPI_code/AT-seen-go/README.md): Replay runs 1–4, face vs object hits.
+- [AT-seen-no-go](gPPI_code/AT-seen-no-go/README.md): Replay runs 1–4, face vs object correct rejections.
 
-**Extra dependencies:** Event files from §1; seed masks in `gppi_seeds/` (Experiment 1); fMRIPrep MNI BOLD (§2); EVC ROIs from §3 (optional follow-up only). Subjects: `SYNCHRONY_min_seen == TRUE`.
+The primary contrast is **face minus object for both seeds**. LOC also has sign-reversed `object_minus_face_exp2_*` files for comparison, not a second statistical test.
 
-#### 6a. dAT-seen (`gPPI_code/FSL_implementation/dAT-seen/`)
+#### Required inputs
 
-FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed with `probedSeenFace`, `probedSeenObject`, the seed timecourse, `ppi_probedSeenFace`, `ppi_probedSeenObject`, and remaining trial types as nuisances (including `probedUnseenFace`; `probedCorrectrejectNone` is implicit baseline). Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_dAT-seen/`.
+The launcher selects `SYNCHRONY_min_seen=TRUE` from [ses-v2-analysis-subs-fmri.csv](ses-v2-analysis-subs-fmri.csv). For each participant it needs:
 
-A run is included only if both psych EVs have real events. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
+- Unsmoothed fMRIPrep BOLD in `MNI152NLin2009cAsym` (§2) and matching bilateral Experiment 1 FFA and LOC masks under `derivatives/gppi_seeds/sub-<code>/`. See [exact filenames and grid requirements](gPPI_code/dAT-seen/README.md#required-inputs).
+- Left and right `*_EV.txt` files from §1 for each modeled condition, and `confound_event_files/*_confounds.txt` from [§4 step 1](glm/01_create_confound_regressor_ev_file.py) with 24 motion terms, CSF and white matter. These files already account for the first three volumes. Do not shift onsets or trim confounds again.
 
-Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/FSL_implementation/dAT-seen/` and `gPPI_code/FSL_implementation/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
+#### Choose a launcher and configure the environment
 
-```bash
-cd "${CODE_PATH}/gPPI_code/FSL_implementation/dAT-seen"
-
-bash 00_reset_for_rerun.sh            # dry-run
-bash 00_reset_for_rerun.sh --with-timecourses --execute
-bash 01_create_ev_files.sh          # L/R probed-seen → *_probedSeenFace.txt, *_probedSeenObject.txt
-bash 02_make_timecourse_files.sh    # VG-run seed timecourses (npts − 3 rows)
-bash 03_make_fsf_files.sh           # → dAT-seen/fsf_files/{sub_code}/*.fsf
-bash 04_run_PPI_1st_level.sh        # → fslFeat/gPPI_dAT-seen/sub-{code}/*.feat
-bash 05_create_identity_reg_for_2nd_lvl.sh
-bash 06_make_fsf_files_2ndlevel.sh
-bash 07_run_PPI_2nd_level_VG.sh     # → fslFeat/gPPI_dAT-seen/sub-{code}/*_analysis-2ndGLM_*.gfeat
-bash 08_create_identity_reg_for_3rd_lvl.sh
-bash 09_make_fsf_files_3rdlevel.sh  # 2nd-level cope 4 (both seeds)
-bash 10_run_PPI_3rd_level.sh        # → fslFeat/gPPI_dAT-seen/group/*.gfeat
-bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_dAT-seen_evc_*
-bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
-python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/dAT-seen/ (desc-cope4.gfeat)
-python3 13_gppi_group_level_tables_BF.py
-python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/dAT-seen/
-
-bash make_3rd_level_inclusion_report.sh
-bash inspect_2nd_level_for_3rd.sh
-bash run_copy_gppi_2nd_lvl_for_evc.sh   # → derivatives/gppi/dAT-seen/2nd_lvl/
-```
-
-Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pingouin) and summarize `% voxels with BF > 3` per theory ROI (GNW / IIT). Step **14** counts cluster-corrected 3rd-level voxels (`thresh_zstat1` / `thresh_zstat2`) in the same ROIs (needs 10, not 12). Override paths with `$BIDS_ROOT` / `$MASKS_PATH` if needed.
-
-#### 6b. AT-seen-go (`gPPI_code/FSL_implementation/AT-seen-go/`)
-
-FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
-
-A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
-
-Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`). Replay go and no-go write the same files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one pipeline while the other is still extracting.
+**Wish (no scheduler):** start a persistent shell with `tmux new -s gppi` if needed. Inside that shell, activate the Python environment and set the paths. This example uses the full cohort, not the demo or pilot CSV.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/FSL_implementation/AT-seen-go"
+cd ~/cogitate-msp2/fMRI
+module load cogitate_fmri
+module load spm/12
+export CODE_PATH="$PWD"
+export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
+export MATLAB_BIN="$(command -v matlab)"
+export SPM12_DIR=/wishData/apps/spm/spm12
+export SPM8_DIR="$HOME/matlab/spm8"
+export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
+export SUBJECT_CSV="$CODE_PATH/ses-v2-analysis-subs-fmri.csv"
 
-bash 00_reset_for_rerun.sh            # dry-run
-bash 00_reset_for_rerun.sh --with-timecourses --execute
-bash 01_create_ev_files.sh          # L/R Hits → *_HitFace.txt, *_HitObject.txt
-bash 02_make_timecourse_files.sh    # Replay-run seed timecourses (npts − 3 rows)
-bash 03_make_fsf_files.sh
-bash 04_run_PPI_1st_level.sh
-bash 05_create_identity_reg_for_2nd_lvl.sh
-bash 06_make_fsf_files_2ndlevel.sh
-bash 07_run_PPI_2nd_level_Replay.sh
-bash 08_create_identity_reg_for_3rd_lvl.sh
-bash 09_make_fsf_files_3rdlevel.sh
-bash 10_run_PPI_3rd_level.sh
-bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_AT-seen-go_evc_*
-bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
-python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-go/ (desc-cope4.gfeat)
-python3 13_gppi_group_level_tables_BF.py
-python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-go/
-
-bash make_3rd_level_inclusion_report.sh
-bash inspect_2nd_level_for_3rd.sh
-bash run_copy_gppi_2nd_lvl_for_evc.sh
+analysis=dAT-seen  # or AT-seen-go or AT-seen-no-go
+run="$CODE_PATH/gPPI_code/no_slurm/$analysis/run_gppi.sh"
+out="$BIDS_ROOT/derivatives/spm_gppi/$analysis"
+df -h /dev/shm "$BIDS_ROOT"
+free -h
 ```
 
-#### 6c. AT-seen-no-go (`gPPI_code/FSL_implementation/AT-seen-no-go/`)
+The [Wish defaults](gPPI_code/no_slurm/wish_defaults.sh) are `GPPI_NJOBS=6` participants, `GPPI_GROUP_NJOBS=8` permutation workers, `GPPI_SCRATCH_ROOT=/dev/shm`, `GPPI_SCRATCH_RESERVE_GIB=25`, `GPPI_RAM_RESERVE_GIB=50` and `GPPI_KEEP_SCRATCH=0`. Exported values override them. [RAM scratch](gPPI_code/dAT-seen/README.md#ram-based-scratch) uses shared memory for temporary BOLD volumes only. If not permitted, set `export GPPI_SCRATCH_ROOT=/tmp` before launching. Models and QC stay on permanent storage.
 
-Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
+When scratch space or RAM is temporarily insufficient, each Wish worker waits and retries every 30 seconds for up to one hour (`GPPI_SCRATCH_WAIT_SECONDS=3600`). Set this to `0` to fail immediately.
 
-A run is included only if both psych EVs have real events, so go and no-go can drop different runs and have different group N. Compare each pipeline’s `job_files/run_PPI_2nd_level/included_runs_report.txt`. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run. The §6d conjunction intersects cluster maps from those (possibly different) subject/run subsets.
+**SLURM:** set the same analysis, cohort and tool paths for your cluster, then use `run="$CODE_PATH/gPPI_code/$analysis/run_gppi.sh"` instead. Do not source the Wish defaults. SLURM submits one job per usable participant and a separate group job; `GPPI_GROUP_NJOBS` defaults to 1 and sets the group CPU request. Scratch defaults to `SLURM_TMPDIR` when available, otherwise `/tmp`. Do not run both launchers against the same analysis concurrently.
 
-Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); pass `--with-timecourses` so 02 re-extracts after dropping dummy volumes. 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` while the other pipeline’s 02 is still extracting.
+#### Preflight and participant fits
+
+Run each block separately. For a new installation, first complete the [single-participant smoke test](gPPI_code/dAT-seen/README.md#wish-one-participant-smoke-test). The [six-participant Wish pilot](gPPI_code/no_slurm/dAT-seen/pilot6.md) is optional.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/FSL_implementation/AT-seen-no-go"
-
-bash 00_reset_for_rerun.sh            # dry-run
-bash 00_reset_for_rerun.sh --execute  # keep shared Replay timecourses unless --with-timecourses
-bash 01_create_ev_files.sh          # L/R Correctrejects → *_CorrectrejectFace.txt, *_CorrectrejectObject.txt
-bash 02_make_timecourse_files.sh    # Replay-run seed timecourses (npts − 3; shared with AT-seen-go)
-bash 03_make_fsf_files.sh
-bash 04_run_PPI_1st_level.sh
-bash 05_create_identity_reg_for_2nd_lvl.sh
-bash 06_make_fsf_files_2ndlevel.sh
-bash 07_run_PPI_2nd_level_Replay.sh
-bash 08_create_identity_reg_for_3rd_lvl.sh
-bash 09_make_fsf_files_3rdlevel.sh
-bash 10_run_PPI_3rd_level.sh
-bash 11_average_gppi_in_evc.sh      # wrapper → derivatives/gppi/gppi_AT-seen-no-go_evc_*
-bash run_stats_evc_table.sh         # one-sample FFA, LOC, and (FFA+LOC)/2 EVC zstat vs 0
-python3 12_gppi_group_analysis_BF.py   # → derivatives/bf/AT-seen-no-go/ (desc-cope4.gfeat)
-python3 13_gppi_group_level_tables_BF.py
-python3 14_gppi_group_level_tables_freq.py  # cluster-corrected voxel counts → derivatives/gppi/AT-seen-no-go/
-
-bash make_3rd_level_inclusion_report.sh
-bash inspect_2nd_level_for_3rd.sh
-bash run_copy_gppi_2nd_lvl_for_evc.sh
+set -o pipefail
+bash "$run" preflight | tee "$HOME/gppi_${analysis}_preflight.log"
 ```
 
-#### 6d. Conjunction (`gPPI_code/FSL_implementation/gPPI_conjunction_analysis/`)
-
-**Descriptive conjunction** of cluster-thresholded group PPI maps across **dAT-seen ∩ AT-seen-go ∩ AT-seen-no-go** (prereg: similar regions across all three seen conditions; FFA and LOC seeds separately). Inputs are each pipeline’s 3rd-level `thresh_zstat1.nii.gz` (GRF: forming z ≥ 3.1, cluster *p* < 0.05).
+Review `preflight/sub-*.json` under the analysis output directory for retained runs, trial counts, excluded runs and seed errors. Each retained run needs real events in both target categories and valid timing. Missing or incompatible masks exclude the affected seed. Participants with no usable runs or no usable seeds are not queued. The number of preflight records is **not** the group sample size.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/FSL_implementation/gPPI_conjunction_analysis"
-
-# After 3rd-level FEAT for all three conditions:
-bash run_gPPI_conjunction.sh
-# → derivatives/gppi/conjunction/gppi_conjunction_{FFA,LOC}_dAT-seen_AT-seen-go_AT-seen-no-go.nii.gz
-# → derivatives/gppi/conjunction/gppi_conjunction_{FFA,LOC}_overlap_count.nii.gz
-# → derivatives/gppi/conjunction/gppi_conjunction_{FFA,LOC}_summary.csv
+bash "$run" subjects
 ```
+
+On Wish this runs in the foreground. On SLURM wait for the submitted jobs to finish. To monitor the full cohort from another Wish terminal, activate the same Python environment and select the same analysis and paths:
+
+```bash
+cd ~/cogitate-msp2/fMRI
+export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
+export SUBJECT_CSV="$PWD/ses-v2-analysis-subs-fmri.csv"
+analysis=dAT-seen  # or AT-seen-go or AT-seen-no-go
+watch -n 30 -x bash "gPPI_code/no_slurm/$analysis/run_gppi.sh" monitor
+```
+
+The monitor separates pending participants, workers waiting for scratch, active fits and failures. It reads preflight records, `admission.json` and `current.json`; it does not verify fit signatures or reconstruct earlier errors from logs. Ctrl+C stops the monitor only. For individual progress inspect `logs/sub-<code>.log` and the `work` directory in `sub-<code>/current.json` (`glm.log`, `FFA.log`, `LOC.log`, and each seed's `qc.json`).
+
+Rerunning `subjects` reuses matching completed fits. For a failed PPPI stage, [check whether the fitted GLM can be resumed](gPPI_code/dAT-seen/README.md#retry-pppi-from-a-fitted-glm) **before** starting a new attempt or [clearing failed scratch](gPPI_code/dAT-seen/README.md#clear-failed-scratch). `bash "$run" cleanup-failed` previews only. Successful fits with both seeds release temporary scans by default.
+
+#### Group validation and inference
+
+Return to the original shell after all participant jobs finish. Keep the same CSV, code and tool paths.
+
+```bash
+bash "$run" group --dry-run
+```
+
+Review the sample size and [mask coverage](gPPI_code/dAT-seen/README.md#group-mask-and-coverage) for each seed. The dry run checks original contrasts and intersects **participant-level PPPI masks** across all included participants, not the seed ROIs or an anatomical template. Resolve failed or stale fits before proceeding. No permutations run during this check.
+
+```bash
+bash "$run" group
+```
+
+FFA and LOC run sequentially. Nilearn performs a two-sided, intercept-only test with 5,000 permutations per seed, cluster-forming p = 0.001 and cluster-size FWE p < 0.05. Keep the [effective permutation worker count](gPPI_code/dAT-seen/README.md#parallel-permutations) fixed for reproducibility.
+
+`group/current.json` points to the last completed group attempt. Review `excluded.json` and `permutations.json` there. Each seed directory contains `included.tsv`, `group_mask.nii.gz`, `coverage_count.nii.gz`, `coverage_summary.json`, `face_minus_object_t.nii.gz`, `logp_max_size.nii.gz` and `face_minus_object_t_cluster_fwe05.nii.gz`.
 
 ---
 
@@ -588,7 +557,7 @@ With demo mode still active in your shell, follow the same commands as in Analys
 
 **Notes / gaps**
 
-- **gPPI seeds** (`derivatives/gppi_seeds/`) come from Experiment 1 and are not in the raw demo pack. Supply FFA/LOC seed masks in the expected layout, or skip seed-dependent gPPI steps.
+- **gPPI seeds** (`derivatives/gppi_seeds/`) come from Experiment 1 and are not in the raw demo pack. Supply FFA/LOC seed masks in the expected layout, or skip gPPI. For §6 keep the demo `BIDS_ROOT`, `CODE_PATH` and `SUBJECT_CSV`; do not replace them with the production paths. Use the demo for pipeline testing only.
 - Optional MRIQC is not required for the demo walkthrough.
 - Group-level (3rd-level) FEAT with N=4 is for pipeline testing only, not scientific inference.
 
@@ -614,14 +583,13 @@ fMRI/
 ├── glm/                     # Shared VG 1st-level GLM + FEAT QC
 ├── activation/              # Seen vs unseen face/object GLM
 ├── gPPI_code/               # FFA/LOC psychophysiological interaction
-│   ├── stats_evc_table.py   # one-sample tests of EVC ROI mean z-stats
-│   └── FSL_implementation/
-│       ├── dAT-seen/        # dAT-seen (task-VG) gPPI pipeline
-│       ├── AT-seen-go/      # AT-seen-go (task-Replay Hits) gPPI pipeline
-│       ├── AT-seen-no-go/   # AT-seen-no-go (task-Replay Correctreject) gPPI
-│       ├── no_slurm/        # Wish copies (same BIDS outputs; local xargs)
-│       ├── gPPI_conjunction_analysis/  # descriptive 3-condition conjunction
-│       └── gPPI_analyses_description/  # local notes (gitignored)
+│   ├── dAT-seen/            # SPM/PPPI VG, shared workers and SLURM launcher
+│   ├── AT-seen-go/          # SPM/PPPI Replay hits
+│   ├── AT-seen-no-go/       # SPM/PPPI Replay correct rejections
+│   ├── no_slurm/            # Wish launchers, defaults and optional dAT pilot
+│   ├── pppi_group.py        # PPPI mask intersections and permutation settings
+│   ├── pppi_scratch.py      # Scratch space and RAM checks
+│   └── cleanup_failed_scratch.py  # Verified failed-attempt cleanup
 ├── FIR/                     # FIR timecourse models
 ├── decoding/                # nibetaseries decoding (see decoding/readme.md)
 ├── MNI_standard_space/      # Reference templates

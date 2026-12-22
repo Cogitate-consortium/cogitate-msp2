@@ -136,6 +136,27 @@ class Inputs(unittest.TestCase):
             Path(images["FFA"]).unlink()
             self.assertFalse(pipeline.completed(record))
 
+    def test_pre_wait_checkpoint_skips_matlab(self):
+        record = data.participant(self.sub)
+        old = pipeline.signature(record, previous=True)
+        if old is None:
+            self.skipTest("Pre-wait source history unavailable")
+        self.assertNotEqual(old, pipeline.signature(record))
+        contrast = self.root / "contrast.nii"
+        contrast.touch()
+        pipeline.write_json(self.root / self.sub / "current.json", {
+            "signature": old, "status": "complete", "excluded": {},
+            "images": {seed: str(contrast) for seed in record["seeds"]},
+        })
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.object(pipeline, "matlab") as matlab:
+            pipeline.run_subject(self.sub, False)
+            matlab.assert_not_called()
+            with patch.dict(os.environ, MATLAB_BIN="/changed/matlab"):
+                self.assertIsNone(pipeline.completed(record))
+            contrast.unlink()
+            self.assertIsNone(pipeline.completed(record))
+
     def test_pre_mask_checkpoint(self):
         record = data.participant(self.sub)
         with patch.object(pipeline, "OUTPUT", self.root):
