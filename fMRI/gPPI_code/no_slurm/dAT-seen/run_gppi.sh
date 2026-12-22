@@ -6,6 +6,7 @@ root="$(cd "$here/../../.." && pwd)"
 export CODE_PATH="${CODE_PATH:-$root}"
 # shellcheck source=../../../demo_paths.sh
 source "$root/demo_paths.sh"
+source "$here/../wish_defaults.sh"
 if [[ ${1:-} == cleanup-failed ]]; then
     exec "${PYTHON_BIN:-python3}" "$root/gPPI_code/cleanup_failed_scratch.py" dAT-seen "${@:2}"
 fi

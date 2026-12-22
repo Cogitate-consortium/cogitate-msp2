@@ -20,11 +20,12 @@ export MATLAB_BIN="$(command -v matlab)"
 export SPM12_DIR=/wishData/apps/spm/spm12
 export SPM8_DIR="$HOME/matlab/spm8"
 export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
-export GPPI_SCRATCH_ROOT=/tmp
 pilot="$CODE_PATH/gPPI_code/no_slurm/dAT-seen/pilot6.sh"
 ```
 
-Run [pilot6.sh](pilot6.sh) with `bash`, not `source`. It sets `GPPI_NJOBS=6`, `GPPI_KEEP_SCRATCH=0` and `SUBJECT_CSV` only for the pilot. It respects the scratch and RAM reserves from your environment. For a new RAM-only pilot, use `export GPPI_SCRATCH_ROOT=/dev/shm` instead of `/tmp` before `prepare` and `run`. For an existing disk pilot, see step 6. Do not launch a second batch at the same time.
+Run [pilot6.sh](pilot6.sh) with `bash`, not `source`. It uses the [Wish defaults](../wish_defaults.sh): six concurrent participants, `/dev/shm` scratch, 25 GiB filesystem and 50 GiB RAM reserves, and automatic cleanup. Exported values override these defaults. The pilot sets `SUBJECT_CSV` only for its own commands. Do not launch a second batch at the same time.
+
+For an optional disk baseline, set `export GPPI_SCRATCH_ROOT=/tmp` before `prepare` and `run`, then follow step 6. Skip step 6 if you used the default RAM scratch.
 
 ## 2. Select and review before launching
 

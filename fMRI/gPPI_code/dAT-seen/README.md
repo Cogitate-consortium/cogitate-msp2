@@ -27,7 +27,6 @@ export MATLAB_BIN="$(command -v matlab)"
 export SPM12_DIR=/wishData/apps/spm/spm12
 export SPM8_DIR="$HOME/matlab/spm8"
 export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
-export GPPI_NJOBS=1
 run="$CODE_PATH/gPPI_code/no_slurm/dAT-seen/run_gppi.sh"
 out="$BIDS_ROOT/derivatives/spm_gppi/dAT-seen"
 ```
@@ -65,7 +64,7 @@ Resume uses the **original** absolute scan paths even if scratch settings change
 
 Only uncompressed, split and smoothed BOLD images use scratch. The permanent attempt retains the task and PPPI models, beta images, masks, residual variance, regressor files produced by PPPI, seed copies, contrasts, logs and QC. `current.json` records `work`, `scan_root`, `glm_ready` and, after success, `scratch_cleaned`.
 
-- `GPPI_SCRATCH_ROOT`: absolute parent directory for private per-attempt scratch. Defaults to the worker's `SLURM_TMPDIR` if set, otherwise `/tmp`. Use `work` to keep scans permanently in the attempt. Confirm site policy before using local disk.
+- `GPPI_SCRATCH_ROOT`: absolute parent directory for private per-attempt scratch. Wish defaults to `/dev/shm`; SLURM uses `SLURM_TMPDIR` if set, otherwise `/tmp`. Use `work` to keep scans permanently in the attempt.
 - `GPPI_SCRATCH_RESERVE_GIB`: minimum free headroom in whole GiB (default 50 for `/tmp`, 25 for `/dev/shm`, 0 for other job-local `SLURM_TMPDIR` paths). Before starting SPM12, the worker estimates peak storage from BOLD headers plus 20% and accounts for concurrent GLMs sharing the same user and scratch root. This is an admission check, not a filesystem quota.
 - `GPPI_KEEP_SCRATCH=1` disables cleanup for that execution. By default (`0`), the worker deletes only its own generated scans after both FFA and LOC pass QC and their exported contrasts are recorded. Failures and missing or excluded seeds retain the scans for inspection. Check the recorded paths and disk usage before retrying or scaling up. System cleanup or SLURM job teardown can still remove temporary files.
 
@@ -73,9 +72,11 @@ After cleanup, group inference, design inspection and contrast maps remain avail
 
 ### RAM-based scratch
 
-On Wish, **only if shared-memory use is permitted**, opt in before launching new participant fits. These settings work for dAT-seen and both AT analyses. Use the [six-participant comparison](../no_slurm/dAT-seen/pilot6.md#6-repeat-the-same-six-with-ram-scratch) to benchmark first.
+The [Wish launchers](../no_slurm/wish_defaults.sh) apply these defaults automatically for dAT-seen and both AT analyses. Exported values take precedence. If shared-memory use is not permitted, set `export GPPI_SCRATCH_ROOT=/tmp` before launching.
 
 ```bash
+export GPPI_NJOBS=6
+export GPPI_GROUP_NJOBS=8
 export GPPI_SCRATCH_ROOT=/dev/shm
 export GPPI_SCRATCH_RESERVE_GIB=25
 export GPPI_RAM_RESERVE_GIB=50
@@ -86,11 +87,11 @@ free -h
 
 `/dev/shm` is shared, volatile tmpfs, not extra RAM. The [admission checks](../pppi_scratch.py) require tmpfs and enough room for the estimated scans plus pending claims under **both** limits: leave 25 GiB free on the filesystem and 50 GiB in Linux `MemAvailable` for MATLAB, other users and the OS. These default margins are independent, not added together. Workers stop on insufficient capacity instead of falling back to disk. Check site and job memory limits separately: host `MemAvailable` does not account for individual job quotas. Monitor swap and available RAM during the run.
 
-Keep the same scratch root when [cleaning failed attempts](#clear-failed-scratch). Retained scans consume shared memory until removed or the filesystem is reset; a reboot prevents resume. To return to the default disk configuration for new jobs, `unset GPPI_SCRATCH_ROOT GPPI_SCRATCH_RESERVE_GIB GPPI_RAM_RESERVE_GIB`. Changing scratch does not force a refit or relocate existing scans.
+Keep the same scratch root when [cleaning failed attempts](#clear-failed-scratch). Retained scans consume shared memory until removed or the filesystem is reset; a reboot prevents resume. Changing scratch does not force a refit or relocate existing scans.
 
 ## Clear failed scratch
 
-Run on the node holding the scans, with the original `BIDS_ROOT` and scratch root (`/tmp` by default on Wish). Both launchers run this command locally. Use the launcher for the affected analysis. **Decide whether to retry with `--resume-glm` first.** Cleanup removes the scans needed for that retry. Clean before starting a new attempt: only the failure referenced by `current.json` can be verified.
+Run on the node holding the scans, with the original `BIDS_ROOT` and scratch root (`/dev/shm` by default on Wish; set `GPPI_SCRATCH_ROOT=/tmp` for older disk attempts). Both launchers run this command locally. Use the launcher for the affected analysis. **Decide whether to retry with `--resume-glm` first.** Cleanup removes the scans needed for that retry. Clean before starting a new attempt: only the failure referenced by `current.json` can be verified.
 
 ```bash
 bash "$run" cleanup-failed                 # preview candidates and GiB; no deletion
@@ -105,7 +106,7 @@ The [cleanup tool](../cleanup_failed_scratch.py) checks the worker lock, `failed
 
 ## Cohort execution
 
-On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` participants at once (default 1). Start conservatively because each job uses a MATLAB license and holds a multi-session model in memory.
+On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` participants at once (default 6). Reduce this if fewer MATLAB licenses or less memory are available.
 
 Before increasing concurrency for the cohort, follow the [six-participant Wish load test](../no_slurm/dAT-seen/pilot6.md). It uses a separate participant list and the same models and output directories.
 
@@ -121,7 +122,6 @@ The SLURM launcher submits one `sbatch` job per usable participant and a separat
 bash "$run" preflight
 bash "$run" subjects
 # Wait for participant jobs to finish and resolve failures before group inference.
-export GPPI_GROUP_NJOBS=8  # example; default 1
 bash "$run" group --dry-run
 bash "$run" group
 ```
@@ -130,7 +130,7 @@ Permanent products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for w
 
 ## Parallel permutations
 
-`GPPI_GROUP_NJOBS` sets the number of Nilearn permutation workers (positive integer, default 1). It is independent of `GPPI_NJOBS`, which controls local participant concurrency. One group job processes FFA then LOC, sharing **5,000 permutations per seed** across workers. Eight workers split each seed into eight batches of 625. The dry run reports the requested count and checks coverage without starting permutations.
+`GPPI_GROUP_NJOBS` sets the number of Nilearn permutation workers (positive integer, default 8 on Wish and 1 on SLURM). It is independent of `GPPI_NJOBS`, which controls local participant concurrency. One group job processes FFA then LOC, sharing **5,000 permutations per seed** across workers. Eight workers split each seed into eight batches of 625. The dry run reports the requested count and checks coverage without starting permutations.
 
 On Wish, choose a count that fits current CPU and memory availability. SLURM requests that many CPUs for the group job only. At execution, the worker caps the count at the CPUs visible to joblib and at `SLURM_CPUS_PER_TASK` when set. Check `logs/group.log` or the group attempt's `permutations.json` for the requested and effective worker counts, permutations per seed and Nilearn/joblib versions.
 

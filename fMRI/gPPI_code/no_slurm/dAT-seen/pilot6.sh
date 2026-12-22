@@ -17,12 +17,10 @@ fi
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export CODE_PATH="$(cd "$here/../../.." && pwd)"
 export BIDS_ROOT="${BIDS_ROOT:-/wishData/cogitate-data/fMRI/bids}"
-export GPPI_SCRATCH_ROOT="${GPPI_SCRATCH_ROOT:-/tmp}"
 if [[ $1 == rerun-ram ]]; then
     export GPPI_SCRATCH_ROOT=/dev/shm
 fi
-# The selector and workers share the same filesystem and RAM reserve policy.
-export GPPI_KEEP_SCRATCH=0 GPPI_NJOBS=6
+source "$here/../wish_defaults.sh"
 export SUBJECT_CSV="${GPPI_PILOT_CSV:-$HOME/gppi_pilot6.csv}"
 export SPM12_DIR="${SPM12_DIR:-/wishData/apps/spm/spm12}"
 export SPM8_DIR="${SPM8_DIR:-$HOME/matlab/spm8}"
@@ -31,7 +29,7 @@ export MATLAB_BIN="${MATLAB_BIN:-$(command -v matlab || true)}"
 launcher="$here/run_gppi.sh"
 
 if [[ $1 == monitor ]]; then
-    exec watch -n 15 'uptime; free -h; df -h "$GPPI_SCRATCH_ROOT" /dev/shm "$BIDS_ROOT"; ps -u "$USER" -o pid,etime,%cpu,rss,stat,comm | grep -iE "PID|matlab"'
+    exec watch -n 15 'uptime; free -h; df -h "$GPPI_SCRATCH_ROOT" "$BIDS_ROOT"; ps -u "$USER" -o pid,etime,%cpu,rss,stat,comm | grep -iE "PID|matlab"'
 fi
 if [[ $SUBJECT_CSV != /* || $SUBJECT_CSV != *.csv || $BIDS_ROOT != /* ]]; then
     echo "Use absolute paths for BIDS_ROOT and GPPI_PILOT_CSV (ending in .csv)" >&2

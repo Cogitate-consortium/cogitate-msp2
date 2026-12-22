@@ -10,9 +10,7 @@ bash run_gppi.sh subjects --subject SC108 --resume-glm --dry-run && \
   bash run_gppi.sh subjects --subject SC108 --resume-glm
 ```
 
-New attempts default to `/tmp` for BOLD volumes, leaving 50 GiB of headroom. Models and QC stay on permanent storage. Set `GPPI_SCRATCH_ROOT=work` for a fully retained pilot or `GPPI_KEEP_SCRATCH=1` to skip automatic cleanup of temporary scans. Resume never relocates existing scans.
-
-For [RAM-based scratch](../../dAT-seen/README.md#ram-based-scratch), set `export GPPI_SCRATCH_ROOT=/dev/shm` before new fits. The default reserves are 25 GiB on tmpfs and 50 GiB of available host memory.
+[Wish defaults](../wish_defaults.sh): six concurrent participants, eight permutation workers, and [RAM scratch](../../dAT-seen/README.md#ram-based-scratch) on `/dev/shm` with 25 GiB filesystem and 50 GiB RAM headroom. Temporary scans are cleaned after both seeds succeed. Models and QC stay on permanent storage. Exported settings override the defaults; use `GPPI_SCRATCH_ROOT=/tmp` for disk or `GPPI_KEEP_SCRATCH=1` to retain scans. Resume uses the original paths.
 
 To [clear failed scratch](../../dAT-seen/README.md#clear-failed-scratch), preview with `bash run_gppi.sh cleanup-failed`. If you no longer need `--resume-glm`, run `bash run_gppi.sh cleanup-failed --subject SC110 --execute` before a fresh fit, or replace `--subject SC110` with `--all-failed` for this analysis.
 
@@ -20,11 +18,9 @@ For the cohort after validating the pilot:
 
 ```bash
 cd "$CODE_PATH/gPPI_code/no_slurm/AT-seen-no-go"
-export GPPI_NJOBS=1
 bash run_gppi.sh preflight
 bash run_gppi.sh subjects
 # After successful completion:
-export GPPI_GROUP_NJOBS=8  # permutation workers per seed; default 1
 bash run_gppi.sh group --dry-run
 bash run_gppi.sh group
 ```

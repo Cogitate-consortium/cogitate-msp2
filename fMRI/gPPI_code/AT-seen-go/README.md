@@ -13,7 +13,7 @@ For each `SYNCHRONY_min_seen=TRUE` participant, [preflight](dat_inputs.py) check
 - `confound_event_files/*_confounds.txt` from [the shared generator](../../glm/01_create_confound_regressor_ev_file.py): 24 motion terms, CSF and white matter, **no eye regressors**. The headerless file is checked for 26 finite columns and one row per retained scan.
 - Bilateral Experiment 1 `face_FFA` and `object_LOC` masks in `derivatives/gppi_seeds/sub-*/`. 3D and MSP1 single-volume 4D masks are accepted without resampling. A missing or mismatched mask excludes only that seed.
 
-Use Linux, Bash, Python 3.10+ with NumPy, NiBabel, pandas and Nilearn (tested with 0.12.1), and licensed MATLAB with SPM12, SPM8 and PPPIv13. Set `PYTHON_BIN` if needed. Replay has four runs, so scratch use is lower than dAT-seen, but still leave headroom on `/tmp`.
+Use Linux, Bash, Python 3.10+ with NumPy, NiBabel, pandas and Nilearn (tested with 0.12.1), and licensed MATLAB with SPM12, SPM8 and PPPIv13. Set `PYTHON_BIN` if needed. Wish defaults to [RAM scratch](../dAT-seen/README.md#ram-based-scratch) on `/dev/shm`.
 
 ## Wish: one-participant smoke test
 
@@ -27,7 +27,6 @@ export MATLAB_BIN="$(command -v matlab)"
 export SPM12_DIR=/wishData/apps/spm/spm12
 export SPM8_DIR="$HOME/matlab/spm8"
 export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
-export GPPI_NJOBS=1
 run="$CODE_PATH/gPPI_code/no_slurm/AT-seen-go/run_gppi.sh"
 out="$BIDS_ROOT/derivatives/spm_gppi/AT-seen-go"
 bash "$run" preflight --subject SC108
@@ -42,14 +41,14 @@ To [clear failed scratch](../dAT-seen/README.md#clear-failed-scratch), preview w
 
 ## Cohort execution
 
-On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` (default 1). On SLURM:
+On Wish keep the previous `run` value. The [Wish defaults](../no_slurm/wish_defaults.sh) are six concurrent participants and eight permutation workers per seed. On SLURM:
 
 ```bash
 run="$CODE_PATH/gPPI_code/AT-seen-go/run_gppi.sh"
 bash "$run" preflight
 bash "$run" subjects
 # Wait for all participant jobs to finish.
-export GPPI_GROUP_NJOBS=8  # example; default 1
+export GPPI_GROUP_NJOBS=8  # optional on SLURM, where the default is 1
 bash "$run" group --dry-run
 bash "$run" group
 ```
