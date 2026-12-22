@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import pilot6 as pilot
+from gPPI_code import pppi_scratch as policy
 
 
 def record(n, face, obj, false_alarm=1):
@@ -101,6 +102,64 @@ class PilotTest(unittest.TestCase):
         self.disk.return_value.free -= 1
         with self.assertRaisesRegex(ValueError, "Insufficient scratch"):
             self.stage("run")
+
+    def use_ram(self):
+        self.start(patch.object(policy, "SHM", self.root))
+        self.start(patch.object(pilot, "SHM", self.root))
+        os.environ.pop("GPPI_SCRATCH_RESERVE_GIB", None)
+        os.environ.pop("GPPI_RAM_RESERVE_GIB", None)
+        fs = self.start(patch.object(policy.subprocess, "run")).return_value
+        fs.returncode, fs.stdout = 0, "tmpfs\n"
+        self.disk.return_value.free = 95 * pilot.GIB
+        memory = self.start(patch.object(policy, "available_memory", return_value=174 * pilot.GIB))
+        return fs, memory
+
+    def test_ram_scratch_reserves_and_mount(self):
+        fs, memory = self.use_ram()
+        fs.stdout = "ext4\n"
+        with self.assertRaisesRegex(ValueError, "tmpfs"):
+            self.stage("prepare")
+        fs.stdout = "tmpfs\n"
+        memory.return_value = 110 * pilot.GIB - 1
+        with self.assertRaisesRegex(ValueError, "Insufficient available RAM"):
+            self.stage("prepare")
+        self.assertFalse(self.csv.exists())
+        memory.return_value += 1
+        self.assertIn("25 GiB reserve", self.stage("prepare"))
+        os.environ["GPPI_RAM_RESERVE_GIB"] = "51"
+        with self.assertRaisesRegex(ValueError, "Insufficient available RAM"):
+            self.stage("run")
+        os.environ["GPPI_SCRATCH_RESERVE_GIB"] = "36"
+        with self.assertRaisesRegex(ValueError, "Insufficient scratch"):
+            self.stage("run")
+        os.environ["GPPI_SCRATCH_RESERVE_GIB"] = "-1"
+        with self.assertRaisesRegex(ValueError, "nonnegative"):
+            self.stage("run")
+
+    def test_repeat_same_six_only_after_clean_completion(self):
+        self.stage("prepare")
+        original = self.csv.read_bytes()
+        self.use_ram()
+        for sub in pilot.data.subjects(self.csv):
+            work = self.root / sub / "attempt-old"
+            work.mkdir(parents=True)
+            (work / "inputs.json").write_text(json.dumps(dict(self.records[sub], scan_root="/tmp/old")))
+            state = dict(status="complete", work=str(work), images={"FFA": "a", "LOC": "b"},
+                         scratch_cleaned=True)
+            self.checkpoint(sub, state)
+        self.assertEqual(self.stage("rerun-ram").count("baseline:"), 6)
+        self.assertEqual(self.csv.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            self.stage("run")
+        for changes in (dict(status="running"), dict(status="failed"), dict(scratch_cleaned=False),
+                        dict(images={"LOC": "b"})):
+            self.checkpoint(sub, dict(state, **changes))
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "completed"):
+                self.stage("rerun-ram")
+        self.checkpoint(sub, state)
+        self.records[sub]["runs"].pop()
+        with self.assertRaisesRegex(ValueError, "inputs changed"):
+            self.stage("rerun-ram")
 
     def test_wrong_list(self):
         self.stage("prepare")

@@ -10,7 +10,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "dAT-seen"))
 import dat_inputs as data
-from dat_scratch import GIB, peak_bytes
+from dat_scratch import peak_bytes
+from gPPI_code.pppi_scratch import GIB, SHM, check_ram, scratch_margin
 
 SITES = ("SC", "SD")
 COHORT = HERE.parents[2] / "ses-v2-analysis-subs-fmri.csv"
@@ -27,10 +28,22 @@ class Candidate:
     scratch: int
 
 
-def candidate(sub):
-    if sub == "sub-SC108" or (data.OUTPUT / sub / "current.json").exists():
+def candidate(sub, *, repeat=False):
+    current = data.OUTPUT / sub / "current.json"
+    if sub == "sub-SC108" or (not repeat and current.exists()):
         return None
     record = data.participant(sub)
+    if repeat:
+        state = json.loads(current.read_text(encoding="utf-8"))
+        if (state.get("status") != "complete" or state.get("scratch_cleaned") is not True
+                or set(state.get("images", {})) != {"FFA", "LOC"}):
+            raise ValueError(f"{sub}: need a completed two-seed pilot with scratch cleaned")
+        work = Path(state["work"])
+        previous = json.loads((work / "inputs.json").read_text(encoding="utf-8"))
+        previous.pop("scan_root", None)
+        if previous != record:
+            raise ValueError(f"{sub}: participant inputs changed since the baseline")
+        print(f"{sub} baseline: {work}")
     runs = record["runs"]
     if not runs or set(record["seeds"]) != {"FFA", "LOC"}:
         return None
@@ -73,13 +86,14 @@ def check_space(selected):
     root = Path(os.environ["GPPI_SCRATCH_ROOT"])
     if not root.is_absolute():
         raise ValueError("The pilot requires an absolute scratch root, not 'work'")
+    reserve = scratch_margin(root)
     free = shutil.disk_usage(root).free
     required = sum(p.scratch for _, p in selected)
-    reserve = int(os.environ["GPPI_SCRATCH_RESERVE_GIB"]) * GIB
     print(f"{root}: {free/GIB:.1f} GiB free, {required/GIB:.1f} GiB estimated peak, "
           f"{(free-required)/GIB:.1f} GiB remaining ({reserve/GIB:.0f} GiB reserve)")
     if free < required + reserve:
         raise ValueError("Insufficient scratch for all six jobs; do not launch")
+    check_ram(root, required)
 
 
 def report(subs):
@@ -103,7 +117,7 @@ def report(subs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("prepare", "run", "check"))
+    parser.add_argument("stage", choices=("prepare", "run", "rerun-ram", "check"))
     parser.add_argument("csv", type=Path)
     args = parser.parse_args()
     eligible = data.subjects(COHORT)
@@ -116,9 +130,12 @@ def main():
         if args.stage == "check":
             report(subs)
             return
+        repeat = args.stage == "rerun-ram"
+        if repeat and Path(os.environ["GPPI_SCRATCH_ROOT"]) != SHM:
+            raise ValueError("rerun-ram requires /dev/shm")
         selected = []
         for sub in subs:
-            p = candidate(sub)
+            p = candidate(sub, repeat=repeat)
             if p is None:
                 raise ValueError(f"{sub}: already attempted or no longer usable with both seeds")
             selected.append(("verified", p))

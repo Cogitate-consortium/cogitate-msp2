@@ -16,6 +16,7 @@ import dat_inputs as data
 import dat_scratch as scratch
 from dat_group import estimate, export_seed, group_test
 import pipeline
+from gPPI_code import pppi_scratch as policy
 
 
 def save(path, array):
@@ -313,6 +314,37 @@ class Inputs(unittest.TestCase):
                     self.fail("overcommitted scratch")
             with scratch.reserve(self.root, 10, 10):
                 pass
+            with patch.object(policy, "SHM", self.root), \
+                    patch.object(policy, "available_memory", return_value=89), \
+                    patch.dict(os.environ, GPPI_RAM_RESERVE_GIB="0"):
+                with self.assertRaisesRegex(ValueError, "Insufficient available RAM"):
+                    with scratch.reserve(self.root, 10, 10):
+                        self.fail("ignored other workers' RAM claims")
+
+    def test_tmpfs_admission_and_cleanup(self):
+        base = self.root / "private"
+        base.mkdir()
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.dict(os.environ, GPPI_SCRATCH_ROOT=str(self.root), GPPI_RAM_RESERVE_GIB="50",
+                           GPPI_SCRATCH_RESERVE_GIB="25"), \
+                patch.object(policy, "SHM", self.root), \
+                patch.object(policy.subprocess, "run", return_value=MagicMock(returncode=0, stdout="tmpfs\n")), \
+                patch.object(scratch, "private_base", return_value=base.resolve()), \
+                patch.object(shutil, "disk_usage", return_value=MagicMock(free=95 * policy.GIB)), \
+                patch.object(policy, "available_memory", return_value=50 * policy.GIB) as mem, \
+                patch.object(pipeline, "matlab", side_effect=self.fake_fit) as matlab:
+            with self.assertRaisesRegex(ValueError, "Insufficient available RAM"):
+                pipeline.run_subject(self.sub, False)
+            matlab.assert_not_called()
+            self.assertFalse(list(base.glob("claim-*")))
+            mem.return_value = 174 * policy.GIB
+            pipeline.run_subject(self.sub, False)
+            state = pipeline.completed(data.participant(self.sub))
+            scans = Path(state["scan_root"])
+            self.assertEqual(scans.parent, base.resolve())
+            self.assertTrue(state["scratch_cleaned"])
+            self.assertFalse(scans.exists())
+            self.assertTrue((Path(state["work"]) / "glm/SPM.mat").is_file())
 
     def test_launch_dry_runs_match(self):
         bash = (r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt"

@@ -8,7 +8,7 @@ import tempfile
 
 import nibabel as nib
 
-GIB = 1024 ** 3
+from gPPI_code.pppi_scratch import GIB, check_ram, scratch_margin
 
 
 def peak_bytes(runs):
@@ -50,6 +50,7 @@ def reserve(base, needed, margin):
                     f"Insufficient scratch space on {base}: {free/GIB:.1f} GiB free, "
                     f"{needed/GIB:.1f} required, {pending/GIB:.1f} reserved by other GLMs, "
                     f"{margin/GIB:.1f} headroom. Check retained attempts or reduce concurrency.")
+            check_ram(base, needed + pending)
             claim.write(str(needed).encode())
             claim.flush()
             fcntl.flock(claim, fcntl.LOCK_EX)
@@ -75,11 +76,9 @@ def scan_directory(work, record):
     if root == "work":
         yield work
         return
+    margin = scratch_margin(root)
     base = private_base(root)
-    margin = int(os.environ.get("GPPI_SCRATCH_RESERVE_GIB", "0" if root == slurm else "50"))
-    if margin < 0:
-        raise ValueError("GPPI_SCRATCH_RESERVE_GIB cannot be negative")
-    with reserve(base, peak_bytes(record["runs"]), margin * GIB):
+    with reserve(base, peak_bytes(record["runs"]), margin):
         scans = Path(tempfile.mkdtemp(prefix=record["subject"] + "-", dir=base))
         (scans / ".attempt").write_text(str(work), encoding="utf-8")
         yield scans
