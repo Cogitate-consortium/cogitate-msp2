@@ -93,6 +93,14 @@ bash "$run" group
 
 Permanent products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for worker output. Rerunning `subjects` reuses completed participants with matching input and code signatures. `subjects --subject SC108 --force` creates a fresh attempt without deleting earlier files. Use it after replacing the GLM toolbox in place. Group processing rechecks the eligible cohort and refuses stale, incomplete or failed participants. Scientific exclusions are recorded separately. `group/current.json` points to the last successful group attempt.
 
+## Group mask and coverage
+
+`group --dry-run` validates the original PPPI contrasts and masks and reports how many voxels have **100% coverage**, separately for FFA and LOC. Review coverage before running permutations. The [group worker](../pppi_group.py) intersects the masks of all participants included in that seed's test, without resampling, selecting the largest component or adding an anatomical template mask. Nilearn receives this intersection explicitly.
+
+Keep each attempt's `qc.json`, original contrast and fitted `glm/PPI_<seed>_gPPI_300/mask.nii` (or `mask.img`/`.hdr` or `mask.nii.gz`). The seed ROI and the task GLM mask are not substitutes. A missing, ambiguous, empty or incompatible mask, an invalid in-mask estimate or an empty intersection stops inference. Exported zeros do not determine coverage.
+
+Each seed's group directory contains `group_mask.nii.gz`, `coverage_count.nii.gz` (number of participants covering each voxel), `coverage_summary.json` (intersection, union and percentage of union excluded) and `included.tsv` with the input paths. Rerun the group stage for older unmasked results. The dAT Wish pilot can reuse completed participant fits when the original `cc920421` revision is available in the checkout and its signature matches.
+
 ## Model and interpretation
 
 - [SPM12](dat_glm.m): retain every valid run with both seen categories, even if fewer than eight. Split retained scans, smooth once at 5 mm FWHM and fit one participant GLM with one session per run. TR 1.5 s, microtime 16/8, canonical HRF without derivatives, high-pass 128 s, AR(1). Discard three BOLD volumes; the event files and confounds are already adjusted. Do not subtract 4.5 s again.

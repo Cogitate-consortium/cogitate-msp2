@@ -135,6 +135,21 @@ class Inputs(unittest.TestCase):
             Path(images["FFA"]).unlink()
             self.assertFalse(pipeline.completed(record))
 
+    def test_pre_mask_checkpoint(self):
+        record = data.participant(self.sub)
+        with patch.object(pipeline, "OUTPUT", self.root):
+            old = pipeline.signature(record, pilot=True)
+            if old is None:
+                self.skipTest("Wish pilot revision unavailable")
+            self.assertNotEqual(old, pipeline.signature(record))
+            pipeline.write_json(self.root / self.sub / "current.json", {
+                "signature": old, "status": "complete", "images": {},
+                "excluded": {seed: "no overlap" for seed in record["seeds"]},
+            })
+            self.assertTrue(pipeline.completed(record))
+            self.event(data.TASKS[0]).write_text("5 0.25 1\n")
+            self.assertIsNone(pipeline.completed(data.participant(self.sub)))
+
     def test_seed_exclusion_and_failed_attempt(self):
         originals = {seed: path.read_bytes() for seed, path in self.masks.items()}
 
@@ -328,6 +343,61 @@ class Inputs(unittest.TestCase):
 
 
 class Group(unittest.TestCase):
+    def test_seed_specific_coverage_and_invalid_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inputs = {seed: [] for seed in data.SEEDS}
+            x = np.ones((4, 4, 4))
+            x[1, 1, 1] = 0
+            for seed in inputs:
+                for sub in ("sub-A", "sub-B"):
+                    work = root / sub / "attempt"
+                    model = work / "glm" / f"PPI_{seed}_gPPI_300"
+                    mask = np.ones_like(x)
+                    if seed == "FFA" and sub == "sub-B":
+                        mask[0] = 0
+                    save(model / "mask.nii", mask)
+                    save(model / "con.nii", x)
+                    path = work / seed / "face_minus_object_con.nii.gz"
+                    save(path, x)
+                    pipeline.write_json(path.parent / "qc.json", {
+                        "face_object": {"file": str(model / "con.nii")}})
+                    inputs[seed].append((sub, path))
+            with patch.object(pipeline, "collect", return_value=(inputs, {})), \
+                    patch.object(pipeline, "launch") as launch, \
+                    patch.object(pipeline, "OUTPUT", root), \
+                    patch.object(sys, "argv", ["pipeline.py", "local", "group", "--dry-run"]):
+                pipeline.main()
+                launch.assert_not_called()
+                self.assertFalse((root / "group").exists())
+            for seed, expected in (("FFA", 48), ("LOC", 64)):
+                group = pipeline.prepare_group(inputs[seed], seed, dry_run=True)
+                self.assertEqual(group.summary["intersection_voxels"], expected)
+                self.assertEqual(group.mask.get_fdata()[1, 1, 1], 1)
+
+            model = root / "sub-A/attempt/glm/PPI_FFA_gPPI_300"
+            mask = model / "mask.nii"
+            save(model.parent / "mask.nii", np.ones_like(x))
+            mask.unlink()
+            with self.assertRaisesRegex(ValueError, "exactly one PPPI mask"):
+                pipeline.prepare_group(inputs["FFA"], "FFA")
+            save(mask, np.ones_like(x) * 0.5)
+            with self.assertRaisesRegex(ValueError, "nonbinary"):
+                pipeline.prepare_group(inputs["FFA"], "FFA")
+            save(mask, np.ones((3, 4, 4)))
+            with self.assertRaisesRegex(ValueError, "grid"):
+                pipeline.prepare_group(inputs["FFA"], "FFA")
+            disjoint = np.zeros_like(x)
+            disjoint[0] = 1
+            save(mask, disjoint)
+            with self.assertRaisesRegex(ValueError, "empty intersection"):
+                pipeline.prepare_group(inputs["FFA"], "FFA")
+            save(mask, np.ones_like(x))
+            x[1, 1, 1] = np.nan  # This was zero-filled in the participant export.
+            save(model / "con.nii", x)
+            with self.assertRaisesRegex(ValueError, "nonfinite"):
+                pipeline.prepare_group(inputs["FFA"], "FFA")
+
     def test_permutations_and_sign(self):
         rng = np.random.default_rng(17)
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,7 +408,17 @@ class Group(unittest.TestCase):
                 x = np.zeros((10, 10, 10))
                 x[2:8, 2:8, 2:8] = rng.normal(size=(6, 6, 6))
                 x[4:6, 4:6, 4:6] += 5
-                save(path, x)
+                model = path.parents[1] / "glm/PPI_LOC_gPPI_300"
+                mask = np.zeros_like(x, dtype=bool)
+                mask[2:8, 2:8, 2:8] = True
+                mask[4, 4, 5] = i != 0
+                x[2, 2, 2] = i - 3.5  # Valid zero mean, not background.
+                x[~mask] = np.nan
+                save(model / "mask.img", mask)
+                save(model / "con_0003.img", x)
+                pipeline.write_json(path.parent / "qc.json", {
+                    "face_object": {"file": str(model / "con_0003.img")}})
+                save(path, np.nan_to_num(x))
                 inputs.append((f"sub-{i}", path))
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 group_test(inputs + inputs[:1], dest, "LOC")
@@ -347,6 +427,14 @@ class Group(unittest.TestCase):
             group_test(inputs, dest, "LOC", n_perm=32)
             t = nib.load(dest / "face_minus_object_t.nii.gz").get_fdata()
             self.assertGreater(t[4, 4, 4], 0)
+            self.assertEqual(t[4, 4, 5], 0)
+            common = nib.load(dest / "group_mask.nii.gz").get_fdata()
+            counts = nib.load(dest / "coverage_count.nii.gz").get_fdata()
+            self.assertEqual(counts[4, 4, 5], 7)
+            self.assertEqual(common[2, 2, 2], 1)
+            np.testing.assert_array_equal(common, counts == 8)
+            summary = json.loads((dest / "coverage_summary.json").read_text())
+            self.assertEqual((summary["intersection_voxels"], summary["union_voxels"]), (215, 216))
             np.testing.assert_allclose(nib.load(dest / "object_minus_face_exp2_t.nii.gz").get_fdata(), -t)
             p = nib.load(dest / "logp_max_size.nii.gz").get_fdata()
             masked = nib.load(dest / "face_minus_object_t_cluster_fwe05.nii.gz").get_fdata()

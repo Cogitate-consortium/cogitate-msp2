@@ -1,0 +1,25 @@
+# AT-seen-go SPM/PPPI on Wish
+
+Follow the [shared setup and one-participant pilot](../../AT-seen-go/README.md) before running the cohort. The local launcher uses the same model and outputs as SLURM, with `GPPI_NJOBS` controlling concurrent participants. Run in a persistent terminal such as `tmux`.
+
+For a failed PPPI pilot with an estimated task GLM, retry **before** launching a fresh attempt:
+
+```bash
+cd "$CODE_PATH/gPPI_code/no_slurm/AT-seen-go"
+bash run_gppi.sh subjects --subject SC108 --resume-glm --dry-run && \
+  bash run_gppi.sh subjects --subject SC108 --resume-glm
+```
+
+New attempts default to `/tmp` for BOLD volumes, leaving 50 GiB of headroom. Models and QC stay on permanent storage. Set `GPPI_SCRATCH_ROOT=work` for a fully retained pilot or `GPPI_KEEP_SCRATCH=1` to skip automatic cleanup of temporary scans. Resume never relocates existing scans.
+
+For the cohort after validating the pilot:
+
+```bash
+cd "$CODE_PATH/gPPI_code/no_slurm/AT-seen-go"
+export GPPI_NJOBS=1
+bash run_gppi.sh preflight
+bash run_gppi.sh subjects
+# After successful completion:
+bash run_gppi.sh group --dry-run
+bash run_gppi.sh group
+```

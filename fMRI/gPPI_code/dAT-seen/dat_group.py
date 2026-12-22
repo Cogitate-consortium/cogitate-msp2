@@ -1,12 +1,11 @@
 """Export verified PPPI estimates and run one two-sided test per seed."""
-import csv
 import json
-from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
 from dat_inputs import same_grid
+from gPPI_code.pppi_group import prepare_group
 
 PRIMARY = "face_minus_object"
 COMPARISON = "object_minus_face_exp2"
@@ -62,24 +61,11 @@ def group_test(inputs, dest, seed, n_jobs=1, n_perm=5000):
     import pandas as pd
     from nilearn.glm.second_level import non_parametric_inference
 
-    if len(inputs) < 2:
-        raise ValueError(f"{seed}: need at least two participants")
-    if (len(set(s for s, _ in inputs)) != len(inputs) or
-            len(set(Path(p).resolve() for _, p in inputs)) != len(inputs)):
-        raise ValueError(f"{seed}: duplicate subject or image")
-    images = []
-    for _, path in inputs:
-        if path.name != f"{PRIMARY}_con.nii.gz" or path.parent.name != seed:
-            raise ValueError(f"Wrong seed or contrast: {path}")
-        images.append(estimate(path, images[0] if images else None))
-
-    dest.mkdir(parents=True)
-    with (dest / "included.tsv").open("w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f, delimiter="\t")
-        writer.writerow(["participant", "contrast"])
-        writer.writerows(inputs)
+    group = prepare_group(inputs, seed)
+    group.save(dest)
     result = non_parametric_inference(
-        images, design_matrix=pd.DataFrame({"intercept": np.ones(len(images))}),
+        group.images, mask=group.mask,
+        design_matrix=pd.DataFrame({"intercept": np.ones(len(inputs))}),
         n_perm=n_perm, two_sided_test=True, threshold=0.001,
         n_jobs=n_jobs, random_state=0,
     )
