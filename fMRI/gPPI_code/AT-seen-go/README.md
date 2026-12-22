@@ -48,9 +48,13 @@ On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_
 run="$CODE_PATH/gPPI_code/AT-seen-go/run_gppi.sh"
 bash "$run" preflight
 bash "$run" subjects
+# Wait for all participant jobs to finish.
+export GPPI_GROUP_NJOBS=8  # example; default 1
 bash "$run" group --dry-run
 bash "$run" group
 ```
+
+`GPPI_GROUP_NJOBS` controls [parallel permutations](../dAT-seen/README.md#parallel-permutations) independently of participant concurrency. FFA and LOC run sequentially. SLURM requests the matching CPU count for the group job. The group attempt records the effective count in `permutations.json`.
 
 Permanent products are under `derivatives/spm_gppi/AT-seen-go/`. Group processing refuses stale, incomplete or failed participants.
 

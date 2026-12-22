@@ -13,7 +13,7 @@ import nibabel as nib
 from dat_inputs import HERE, OUTPUT, SEEDS, load_seed, participant, subjects
 from dat_group import SeedExcluded, export_seed, group_test
 from dat_scratch import check_owner, cleanup, scan_directory, volumes
-from gPPI_code.pppi_group import prepare_group
+from gPPI_code.pppi_group import group_jobs, permutation_settings, prepare_group
 
 
 def write_json(path, data):
@@ -240,14 +240,18 @@ def collect():
 
 
 def run_group():
+    settings = permutation_settings()
     directory = OUTPUT / "group"
     with locked(directory):
         inputs, exclusions = collect()
         dest = Path(tempfile.mkdtemp(prefix="attempt-", dir=directory))
         print(f"Group output: {dest}", flush=True)
         write_json(dest / "excluded.json", exclusions)
+        write_json(dest / "permutations.json", settings)
+        print(f"Permutation settings per seed: {settings}", flush=True)
         for seed in SEEDS:
-            group_test(inputs[seed], dest / seed, seed)
+            group_test(inputs[seed], dest / seed, seed,
+                       n_jobs=settings["n_jobs"], n_perm=settings["n_perm"])
         write_json(directory / "current.json", {"work": str(dest), "status": "complete"})
 
 
@@ -276,10 +280,13 @@ def launch(mode, stage, queue, force, resume_glm=False):
     if resume_glm:
         worker.append("--resume-glm")
     if mode == "slurm":
+        resources = [f"--cpus-per-task={group_jobs()}"] if stage == "group" else []
         for item in queue:
-            subprocess.run(["sbatch", "--job-name=dat-" + item,
+            subprocess.run(["sbatch", *resources, "--job-name=dat-" + item,
                             "--output=" + str(logs / f"{item}-%j.log"), *worker, item],
                            check=True)
+    elif stage == "group":
+        subprocess.run(["bash", *worker, "group"], check=True)
     else:
         jobs = int(os.environ.get("GPPI_NJOBS", "1"))
         if jobs < 1:
@@ -308,6 +315,7 @@ def main():
         if args.mode == "worker":
             run_group()
         else:
+            print(f"Requested permutation workers per seed: {group_jobs()} (sequential seeds)")
             inputs, _ = collect()
             print("Group sample sizes:", {s: len(v) for s, v in inputs.items()})
             if any(len(v) < 2 for v in inputs.values()):

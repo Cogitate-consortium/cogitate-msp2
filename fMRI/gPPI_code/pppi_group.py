@@ -1,11 +1,36 @@
-"""Coverage for a single Exp2 gPPI analysis and seed, independent of the scheduler."""
+"""Shared group permutation settings and seed-specific Exp2 gPPI coverage."""
 import csv
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
+
+
+def group_jobs():
+    """Requested permutation workers, independent of participant concurrency."""
+    raw = os.environ.get("GPPI_GROUP_NJOBS", "1")
+    if not raw.isascii() or not raw.isdecimal() or int(raw) < 1:
+        raise ValueError(f"GPPI_GROUP_NJOBS must be a positive integer, got {raw!r}")
+    return int(raw)
+
+
+def permutation_settings():
+    """Resolve limits on the execution node, not the SLURM submission host."""
+    import joblib
+    import nilearn
+
+    requested = group_jobs()
+    available = joblib.cpu_count()
+    if "SLURM_CPUS_PER_TASK" in os.environ:
+        available = min(available, int(os.environ["SLURM_CPUS_PER_TASK"]))
+    if available < 1:
+        raise ValueError("Group inference requires at least one allocated CPU")
+    # Nilearn divides permutations into random streams according to n_jobs.
+    return dict(requested_jobs=requested, n_jobs=min(requested, available),
+                n_perm=5000, nilearn_version=nilearn.__version__, joblib_version=joblib.__version__)
 
 
 @dataclass

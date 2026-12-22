@@ -104,11 +104,20 @@ The SLURM launcher submits one `sbatch` job per usable participant and a separat
 bash "$run" preflight
 bash "$run" subjects
 # Wait for participant jobs to finish and resolve failures before group inference.
+export GPPI_GROUP_NJOBS=8  # example; default 1
 bash "$run" group --dry-run
 bash "$run" group
 ```
 
 Permanent products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for worker output. Rerunning `subjects` reuses completed participants with matching input and code signatures. `subjects --subject SC108 --force` creates a fresh attempt without deleting earlier files. Use it after replacing the GLM toolbox in place. Group processing rechecks the eligible cohort and refuses stale, incomplete or failed participants. Scientific exclusions are recorded separately. `group/current.json` points to the last successful group attempt.
+
+## Parallel permutations
+
+`GPPI_GROUP_NJOBS` sets the number of Nilearn permutation workers (positive integer, default 1). It is independent of `GPPI_NJOBS`, which controls local participant concurrency. One group job processes FFA then LOC, sharing **5,000 permutations per seed** across workers. Eight workers split each seed into eight batches of 625. The dry run reports the requested count and checks coverage without starting permutations.
+
+On Wish, choose a count that fits current CPU and memory availability. SLURM requests that many CPUs for the group job only. At execution, the worker caps the count at the CPUs visible to joblib and at `SLURM_CPUS_PER_TASK` when set. Check `logs/group.log` or the group attempt's `permutations.json` for the requested and effective worker counts, permutations per seed and Nilearn/joblib versions.
+
+Keep the same effective worker count and software versions for reproducibility. Even with random state 0, changing the worker count can change the sampled permutations and corrected p-values. The observed t statistic, analysis mask and correction method are unchanged.
 
 ## Group mask and coverage
 

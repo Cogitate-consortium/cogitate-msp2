@@ -343,6 +343,46 @@ class Inputs(unittest.TestCase):
 
 
 class Group(unittest.TestCase):
+    def test_group_worker_count(self):
+        with patch.dict(os.environ, GPPI_NJOBS="6"):
+            os.environ.pop("GPPI_GROUP_NJOBS", None)
+            self.assertEqual(pipeline.group_jobs(), 1)
+            for value in ("", "0", "-1", "1.5", "all"):
+                os.environ["GPPI_GROUP_NJOBS"] = value
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "GPPI_GROUP_NJOBS"):
+                    pipeline.group_jobs()
+            os.environ["GPPI_GROUP_NJOBS"] = "8"
+            os.environ.pop("SLURM_CPUS_PER_TASK", None)
+            with patch("joblib.cpu_count", return_value=4):
+                self.assertEqual(pipeline.permutation_settings()["n_jobs"], 4)
+
+    def test_group_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pipeline, "OUTPUT", Path(tmp)), \
+                patch.dict(os.environ, GPPI_NJOBS="6", GPPI_GROUP_NJOBS="8"), \
+                patch("subprocess.run") as run:
+            pipeline.launch("slurm", "group", ["group"], False)
+            self.assertIn("--cpus-per-task=8", run.call_args.args[0])
+            pipeline.launch("slurm", "subjects", ["sub-SC001"], False)
+            self.assertNotIn("--cpus-per-task=8", run.call_args.args[0])
+            pipeline.launch("local", "group", ["group"], False)
+            self.assertEqual(run.call_args.args[0][0], "bash")
+            self.assertEqual(run.call_args.args[0][-2:], ["group", "group"])
+
+    def test_group_execution_records_allocated_workers(self):
+        inputs = {seed: [] for seed in data.SEEDS}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pipeline, "OUTPUT", Path(tmp)), \
+                patch.dict(os.environ, GPPI_GROUP_NJOBS="8", SLURM_CPUS_PER_TASK="3"), \
+                patch("joblib.cpu_count", return_value=12), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.object(pipeline, "collect", return_value=(inputs, {})), \
+                patch.object(pipeline, "group_test") as test:
+            pipeline.run_group()
+            attempt = Path(json.loads((Path(tmp) / "group/current.json").read_text())["work"])
+            settings = json.loads((attempt / "permutations.json").read_text())
+            self.assertEqual((settings["requested_jobs"], settings["n_jobs"]), (8, 3))
+            self.assertEqual([c.args[2] for c in test.call_args_list], ["FFA", "LOC"])
+            for call in test.call_args_list:
+                self.assertEqual(call.kwargs, {"n_jobs": 3, "n_perm": 5000})
+
     def test_seed_specific_coverage_and_invalid_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -424,8 +464,12 @@ class Group(unittest.TestCase):
                 group_test(inputs + inputs[:1], dest, "LOC")
             with self.assertRaisesRegex(ValueError, "Wrong seed"):
                 group_test(inputs, dest, "FFA")
-            group_test(inputs, dest, "LOC", n_perm=32)
+            group_test(inputs, dest, "LOC", n_jobs=2, n_perm=32)
             t = nib.load(dest / "face_minus_object_t.nii.gz").get_fdata()
+            serial = Path(tmp) / "serial"
+            group_test(inputs, serial, "LOC", n_jobs=1, n_perm=32)
+            # The observed statistic is invariant; sampled null distributions may differ.
+            np.testing.assert_allclose(nib.load(serial / "face_minus_object_t.nii.gz").get_fdata(), t)
             self.assertGreater(t[4, 4, 4], 0)
             self.assertEqual(t[4, 4, 5], 0)
             common = nib.load(dest / "group_mask.nii.gz").get_fdata()

@@ -24,6 +24,9 @@ export GPPI_NJOBS=1
 bash run_gppi.sh preflight
 bash run_gppi.sh subjects
 # After successful completion:
+export GPPI_GROUP_NJOBS=8  # permutation workers per seed; default 1
 bash run_gppi.sh group --dry-run
 bash run_gppi.sh group
 ```
+
+See [parallel permutations](../../dAT-seen/README.md#parallel-permutations) for CPU limits and reproducibility. Check the effective worker count in the group attempt's `permutations.json`.
