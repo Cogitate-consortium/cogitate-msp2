@@ -8,7 +8,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from dat_inputs import HERE, OUTPUT, SEEDS, participant, subjects
+import nibabel as nib
+
+from dat_inputs import HERE, OUTPUT, SEEDS, load_seed, participant, subjects
 from dat_group import SeedExcluded, export_seed, group_test
 
 
@@ -96,7 +98,9 @@ def run_subject(sub, force):
             matlab(work, "glm")
             if not (work / "glm/SPM.mat").is_file():
                 raise RuntimeError(f"Missing task model; see {work / 'glm.log'}")
-            for seed in record["seeds"]:
+            for seed, info in record["seeds"].items():
+                (work / seed).mkdir()
+                nib.save(load_seed(info["path"]), work / seed / "seed.nii")
                 matlab(work, seed)
                 try:
                     state["images"][seed] = str(export_seed(work, seed, record))

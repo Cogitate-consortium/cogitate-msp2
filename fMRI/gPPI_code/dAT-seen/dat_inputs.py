@@ -63,6 +63,16 @@ def same_grid(a, b):
     return a.shape[:3] == b.shape[:3] and np.allclose(a.affine, b.affine, atol=1e-4)
 
 
+def load_seed(path):
+    """Read one spatial mask; MSP1's save_mri keeps a singleton time axis."""
+    mask = nib.load(path)
+    if mask.ndim == 4 and mask.shape[3] == 1:
+        return mask.slicer[:, :, :, 0]
+    if mask.ndim != 3:
+        raise ValueError(f"Expected a 3D or single-volume 4D seed, got {mask.shape}: {path}")
+    return mask
+
+
 def file_stamp(path):
     stat = path.stat()
     return [stat.st_size, stat.st_mtime_ns]
@@ -105,8 +115,8 @@ def participant(sub):
     for seed, label in SEEDS.items():
         path = DERIV / "gppi_seeds" / sub / f"{sub}_rel_irrel_bh_{label}_n_voxels_300_space-{SPACE}.nii.gz"
         try:
-            mask = nib.load(path)
-            if mask.ndim != 3 or (reference is not None and not same_grid(reference, mask)):
+            mask = load_seed(path)
+            if reference is not None and not same_grid(reference, mask):
                 raise ValueError(f"Seed grid mismatch: {path}")
             values = np.asarray(mask.dataobj)
             if not np.isfinite(values).all() or not (values > 0).any():

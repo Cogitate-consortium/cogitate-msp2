@@ -5,14 +5,12 @@ spm('defaults','FMRI');
 spm_get_defaults('cmdline',true);
 m = jsondecode(fileread(fullfile(work,'inputs.json')));
 dest = fullfile(work,seed);
-mkdir(dest);
 P.subject = m.subject;
 P.directory = fullfile(work,'glm');
 P.Region = [seed '_gPPI_300'];
 P.GroupDir = fullfile(dest,'toolbox_exports');
 mkdir(P.GroupDir);
-roi = gunzip(m.seeds.(seed).path,dest);
-P.VOI = roi{1};
+P.VOI = fullfile(dest,'seed.nii');  % 3D working copy prepared by pipeline.py
 task = load(fullfile(P.directory,'SPM.mat'),'SPM');
 cd(P.directory);
 mask = spm_read_vols(spm_vol(task.SPM.VM.fname));

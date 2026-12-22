@@ -47,9 +47,12 @@ class Inputs(unittest.TestCase):
         save(bold / f"{self.prefix}_space-{data.SPACE}_desc-preproc_bold.nii.gz",
              np.ones((4, 4, 4, 43)))
         masks = deriv / "gppi_seeds" / self.sub
-        for label in data.SEEDS.values():
-            save(masks / f"{self.sub}_rel_irrel_bh_{label}_n_voxels_300_space-{data.SPACE}.nii.gz",
-                 np.ones((4, 4, 4)))
+        self.masks = {}
+        for seed, label in data.SEEDS.items():
+            self.masks[seed] = masks / f"{self.sub}_rel_irrel_bh_{label}_n_voxels_300_space-{data.SPACE}.nii.gz"
+            mask = np.ones((4, 4, 4))
+            mask[1, 2, 3] = 0
+            save(self.masks[seed], mask[..., None] if seed == "FFA" else mask)
         for name in data.TASKS:
             self.event(name).write_text("6 0.25 1\n" if name in data.TASKS[:2] else "0 0 0\n")
             self.event(name, "Right").write_text("0 0 0\n")
@@ -72,6 +75,23 @@ class Inputs(unittest.TestCase):
         before = pipeline.signature(record)
         self.event(data.TASKS[-1]).write_text("2 0.25 1\n")
         self.assertNotEqual(before, pipeline.signature(data.participant(self.sub)))
+
+    def test_seed_dimensions_and_grid(self):
+        record = data.participant(self.sub)
+        self.assertEqual(record["seeds"]["FFA"]["voxels"], 63)
+        self.assertEqual(record["seeds"]["LOC"]["voxels"], 63)
+        for shape in [(4, 4, 4, 2), (4, 4, 4, 1, 1)]:
+            save(self.masks["FFA"], np.ones(shape))
+            record = data.participant(self.sub)
+            self.assertIn("single-volume", record["seed_errors"]["FFA"])
+            self.assertEqual(set(record["seeds"]), {"LOC"})
+        save(self.masks["FFA"], np.ones((4, 4, 5, 1)))
+        shifted = np.eye(4)
+        shifted[0, 3] = 2
+        nib.save(nib.Nifti1Image(np.ones((4, 4, 4, 1)), shifted), self.masks["LOC"])
+        record = data.participant(self.sub)
+        for seed in data.SEEDS:
+            self.assertIn("Seed grid mismatch", record["seed_errors"][seed])
 
     def test_invalid_inputs(self):
         np.savetxt(self.conf, np.ones((40, 28)))
@@ -112,11 +132,19 @@ class Inputs(unittest.TestCase):
             self.assertFalse(pipeline.completed(record))
 
     def test_seed_exclusion_and_failed_attempt(self):
+        originals = {seed: path.read_bytes() for seed, path in self.masks.items()}
+
         def fake_stage(work, stage):
             if stage == "glm":
                 (work / "glm").mkdir()
                 (work / "glm/SPM.mat").touch()
-            elif stage == "FFA":
+                return
+            source = nib.load(self.masks[stage])
+            staged = nib.load(work / stage / "seed.nii")
+            self.assertEqual(staged.shape, source.shape[:3])
+            np.testing.assert_array_equal(staged.affine, source.affine)
+            np.testing.assert_array_equal(staged.get_fdata(), source.get_fdata().reshape(source.shape[:3]))
+            if stage == "FFA":
                 pipeline.write_json(work / stage / "qc.json", {"runs": 3, "exclusion": "no overlap"})
             else:
                 path = work / stage / "contrast.nii"
@@ -131,6 +159,8 @@ class Inputs(unittest.TestCase):
             pipeline.run_subject(self.sub, False)
             pipeline.run_subject(self.sub, False)
             self.assertEqual([call.args[1] for call in matlab.call_args_list], ["glm", "FFA", "LOC"])
+            for seed, path in self.masks.items():
+                self.assertEqual(path.read_bytes(), originals[seed])
             inputs, exclusions = pipeline.collect()
             self.assertFalse(inputs["FFA"])
             self.assertEqual(len(inputs["LOC"]), 1)
