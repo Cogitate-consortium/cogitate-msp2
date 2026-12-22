@@ -12,7 +12,7 @@ Inside tmux:
 
 ```bash
 cd ~/cogitate-msp2/fMRI
-conda activate cogitate_fmri
+module load cogitate_fmri
 module load spm/12
 export CODE_PATH="$PWD"
 export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
