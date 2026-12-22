@@ -6,4 +6,7 @@ root="$(cd "$here/../../.." && pwd)"
 export CODE_PATH="${CODE_PATH:-$root}"
 # shellcheck source=../../../demo_paths.sh
 source "$root/demo_paths.sh"
+if [[ ${1:-} == cleanup-failed ]]; then
+    exec "${PYTHON_BIN:-python3}" "$root/gPPI_code/cleanup_failed_scratch.py" AT-seen-go "${@:2}"
+fi
 exec "${PYTHON_BIN:-python3}" "$root/gPPI_code/AT-seen-go/pipeline.py" local "$@"

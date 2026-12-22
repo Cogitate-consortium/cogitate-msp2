@@ -71,9 +71,26 @@ Only uncompressed, split and smoothed BOLD images use scratch. The permanent att
 
 After cleanup, group inference, design inspection and contrast maps remain available. Operations that read smoothed time series (including new seed extraction) require a fresh fit. Do not move SPM directories or substitute unrelated scans.
 
+## Clear failed scratch
+
+Run on the node holding the scans, with the original `BIDS_ROOT` and scratch root (`/tmp` by default on Wish). Both launchers run this command locally. Use the launcher for the affected analysis. **Decide whether to retry with `--resume-glm` first.** Cleanup removes the scans needed for that retry. Clean before starting a new attempt: only the failure referenced by `current.json` can be verified.
+
+```bash
+bash "$run" cleanup-failed                 # preview candidates and GiB; no deletion
+bash "$run" cleanup-failed --subject SC110 --dry-run
+# Choose one after reviewing the preview:
+bash "$run" cleanup-failed --subject SC110 --execute
+# Or all current failures in this analysis on this node:
+bash "$run" cleanup-failed --all-failed --execute
+```
+
+The [cleanup tool](../cleanup_failed_scratch.py) checks the worker lock, `failed` status, attempt marker and input manifest. It removes only generated BOLD files, including partial GLMs. Unknown files or inconsistent paths block cleanup of that attempt. Running, complete, superseded and permanent `GPPI_SCRATCH_ROOT=work` attempts are never cleaned. A killed job still marked `running` requires manual inspection. The checkpoint remains `failed` with `scratch_cleaned: true`; logs, QC and models remain available. Run `subjects --subject SC110 --force` for a fresh fit.
+
 ## Cohort execution
 
 On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` participants at once (default 1). Start conservatively because each job uses a MATLAB license and holds a multi-session model in memory.
+
+Before increasing concurrency for the cohort, follow the [six-participant Wish load test](../no_slurm/dAT-seen/pilot6.md). It uses a separate participant list and the same models and output directories.
 
 On SLURM, set the same environment for the cluster's installations, then use the following launcher instead:
 

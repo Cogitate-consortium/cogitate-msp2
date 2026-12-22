@@ -38,6 +38,8 @@ cat "$out/sub-SC108/current.json"
 
 Choose another eligible participant if SC108 lacks Replay correct rejections of both categories in at least one run. Inspect `preflight/sub-SC108.json` for trial counts and both seeds. Confirm `glm.log` reports SPM12 and the seed logs report SPM8. Check `qc.json` for equal session weights on CorrectrejectFace minus CorrectrejectObject. Retry a failed PPPI after a successful GLM with `--resume-glm` as in [dAT-seen](../dAT-seen/README.md). Scratch variables are the same (`GPPI_SCRATCH_ROOT`, `GPPI_KEEP_SCRATCH`, `GPPI_SCRATCH_RESERVE_GIB`).
 
+To [clear failed scratch](../dAT-seen/README.md#clear-failed-scratch), preview with `bash "$run" cleanup-failed` on the original node. After cleanup, the affected participant needs a fresh fit instead of `--resume-glm`.
+
 ## Cohort execution
 
 On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` (default 1). On SLURM:
