@@ -1,0 +1,118 @@
+"""Build one run-matched, side-pooled dAT design per eligible participant."""
+import csv
+import os
+from pathlib import Path
+import re
+import sys
+
+import nibabel as nib
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+from demo_paths import BIDS_ROOT, SESSION, SUBJECT_CSV
+
+DERIV = BIDS_ROOT.resolve() / "derivatives"
+OUTPUT = DERIV / "spm_gppi" / "dAT-seen"
+EVENT_ROOT = Path(os.environ.get("REGRESSOR_EVENT_ROOT", DERIV / "regressoreventfiles")).resolve()
+SPACE = "MNI152NLin2009cAsym"
+TR, DISCARD = 1.5, 3
+TASKS = (
+    "probedSeenFace", "probedSeenObject", "probedUnseenFace", "probedUnseenObject",
+    "probedFalsealarmNone", "unprobedFace", "unprobedObject", "unprobedNone",
+)
+SEEDS = {"FFA": "face_FFA", "LOC": "object_LOC"}
+
+
+def subjects(path=SUBJECT_CSV):
+    selected = []
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        delim = ";" if ";" in f.readline() else ","
+        f.seek(0)
+        for row in csv.DictReader(f, delimiter=delim):
+            if row["SYNCHRONY_min_seen"].strip().upper() != "TRUE":
+                continue
+            sub = "sub-" + row["sub_code"].strip().removeprefix("sub-")
+            if not re.fullmatch(r"sub-[A-Za-z0-9]+", sub) or sub in selected:
+                raise ValueError(f"Invalid or duplicate participant: {sub}")
+            selected.append(sub)
+    if not selected:
+        raise ValueError(f"No eligible participants: {path}")
+    return selected
+
+
+def pooled_events(directory, prefix, task, seconds):
+    # These three-column EVs are already relative to the first retained scan.
+    trials = []
+    for side in ("Left", "Right"):
+        path = directory / f"{prefix}_{task}{side}_EV.txt"
+        rows = np.loadtxt(path, ndmin=2)
+        if rows.shape[1] != 3 or not np.isfinite(rows).all():
+            raise ValueError(f"Malformed EV: {path}")
+        for onset, duration, weight in rows:
+            if weight == 0:
+                continue  # includes the writer's 0 0 0 absent-condition placeholder
+            if weight != 1 or duration <= 0 or not 0 <= onset < seconds:
+                raise ValueError(f"Invalid event or scan timing: {path}")
+            trials.append((float(onset), float(duration)))
+    trials.sort()
+    return {"onset": [t[0] for t in trials], "duration": [t[1] for t in trials]}
+
+
+def same_grid(a, b):
+    return a.shape[:3] == b.shape[:3] and np.allclose(a.affine, b.affine, atol=1e-4)
+
+
+def file_stamp(path):
+    stat = path.stat()
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def participant(sub):
+    """Return the complete QC record, including ineligible runs and seeds."""
+    ev_dir = EVENT_ROOT / sub / SESSION
+    func = DERIV / "fmriprep" / sub / SESSION / "func"
+    result = dict(subject=sub, runs=[], excluded={}, seeds={}, seed_errors={}, counts={})
+    reference = None
+    for number in range(1, 9):
+        prefix = f"{sub}_{SESSION}_task-VG_run-{number}"
+        bold = func / f"{prefix}_space-{SPACE}_desc-preproc_bold.nii.gz"
+        conf = ev_dir / "confound_event_files" / f"{prefix}_confounds.txt"
+        try:
+            image = nib.load(bold)
+            if image.ndim != 4 or not np.isclose(image.header.get_zooms()[3], TR):
+                raise ValueError(f"Expected 4-D BOLD, TR {TR}: {bold}")
+            if reference is not None and not same_grid(reference, image):
+                raise ValueError(f"BOLD grid mismatch: {bold}")
+            scans = image.shape[3] - DISCARD
+            events = {t: pooled_events(ev_dir, prefix, t, TR * scans) for t in TASKS}
+            counts = {t: len(e["onset"]) for t, e in events.items()}
+            result["counts"][str(number)] = counts
+            if not all(counts[t] for t in TASKS[:2]):
+                raise ValueError("Missing real seen-face or seen-object trials")
+            # glm/01_create_confound_regressor_ev_file.py already removed the dummies.
+            matrix = np.loadtxt(conf, ndmin=2)
+            if matrix.shape != (scans, 26) or not np.isfinite(matrix).all():
+                raise ValueError(f"Expected {scans} x 26 finite confounds: {conf}")
+            reference = image
+            result["runs"].append(dict(
+                number=number, bold=str(bold), confounds=str(conf), scans=scans,
+                events=events, bold_stamp=file_stamp(bold), confound_stamp=file_stamp(conf),
+            ))
+        except (OSError, ValueError, nib.filebasedimages.ImageFileError) as exc:
+            result["excluded"][str(number)] = str(exc)
+
+    for seed, label in SEEDS.items():
+        path = DERIV / "gppi_seeds" / sub / f"{sub}_rel_irrel_bh_{label}_n_voxels_300_space-{SPACE}.nii.gz"
+        try:
+            mask = nib.load(path)
+            if mask.ndim != 3 or (reference is not None and not same_grid(reference, mask)):
+                raise ValueError(f"Seed grid mismatch: {path}")
+            values = np.asarray(mask.dataobj)
+            if not np.isfinite(values).all() or not (values > 0).any():
+                raise ValueError(f"Empty or nonfinite mask: {path}")
+            result["seeds"][seed] = dict(path=str(path), voxels=int((values > 0).sum()),
+                                         stamp=file_stamp(path))
+        except (OSError, ValueError, nib.filebasedimages.ImageFileError) as exc:
+            result["seed_errors"][seed] = str(exc)
+    return result

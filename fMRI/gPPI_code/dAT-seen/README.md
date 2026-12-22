@@ -1,0 +1,74 @@
+# dAT-seen gPPI: MSP1-style SPM/PPPI
+
+This pipeline starts with Exp2 fMRIPrep derivatives and ends with separate FFA and LOC group maps. It does not use FEAT time courses or modify [the FSL pipeline](../FSL_implementation/dAT-seen/). Both launchers use the same Python and MATLAB workers, output tree and participant locks. Use one launcher at a time.
+
+## Required inputs
+
+Set `CODE_PATH` to the checkout's `fMRI` directory, `BIDS_ROOT` to the BIDS dataset, and optionally `SUBJECT_CSV` to override the selection file. [demo_paths.sh](../../demo_paths.sh) and [demo_paths.py](../../demo_paths.py) support `DEMO=1` after demo setup. The demo also needs the individual seed masks. Use absolute paths accessible on compute nodes.
+
+For each `SYNCHRONY_min_seen=TRUE` participant, [preflight](dat_inputs.py) checks ses-V2, task-VG runs 1–8, using the exact participant and run identifiers:
+
+- Unsmoothed 4D `space-MNI152NLin2009cAsym_desc-preproc_bold.nii.gz` in `derivatives/fmriprep/sub-*/ses-V2/func`.
+- [Extracted event files](../../logfiles_and_checks/exp2_fMRI_logfile_extraction_and_checks.py) under `derivatives/regressoreventfiles/sub-*/ses-V2/`: both `Left_EV.txt` and `Right_EV.txt` for every trial family below. No need to run FSL step 01. A zero-weight placeholder means no event; a missing file is a run exclusion.
+- `confound_event_files/*_confounds.txt` from [the shared generator](../../glm/01_create_confound_regressor_ev_file.py): 24 motion terms, CSF and white matter, **no eye regressors**. Verify provenance; the headerless file is checked for 26 finite columns and one row per retained scan, not column identity.
+- Bilateral Experiment 1 `face_FFA` and `object_LOC` masks in `derivatives/gppi_seeds/sub-*/`, named `sub-*_rel_irrel_bh_*_n_voxels_300_space-MNI152NLin2009cAsym.nii.gz`. A missing or mismatched mask excludes only that seed. Masks must already match the BOLD grid.
+
+Use Linux, Bash, Python 3.10+ with NumPy, NiBabel, pandas and Nilearn (tested with 0.12.1), and licensed MATLAB with SPM12, SPM8 and PPPIv13. The Python interpreter can be set via `PYTHON_BIN`. Ensure enough disk space for the uncompressed, smoothed time series and fitted models per attempt.
+
+## Wish: one-participant smoke test
+
+Run from the `fMRI` directory. Adjust the BIDS path and activate the Python environment first. The module selects MATLAB; each stage clears inherited MATLAB paths and adds only its required SPM version.
+
+```bash
+module load spm/12
+export CODE_PATH="$PWD"
+export BIDS_ROOT=/wishData/cogitate-data/fMRI/bids
+export MATLAB_BIN="$(command -v matlab)"
+export SPM12_DIR=/wishData/apps/spm/spm12
+export SPM8_DIR="$HOME/matlab/spm8"
+export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
+export GPPI_NJOBS=1
+run="$CODE_PATH/gPPI_code/no_slurm/dAT-seen/run_gppi.sh"
+out="$BIDS_ROOT/derivatives/spm_gppi/dAT-seen"
+bash "$run" preflight --subject SC108
+bash "$run" subjects --subject SC108 --dry-run
+bash "$run" subjects --subject SC108
+cat "$out/sub-SC108/current.json"
+```
+
+Choose another eligible participant if SC108 lacks usable inputs. Before scaling up:
+
+1. Inspect `preflight/sub-SC108.json` for trial counts, exclusion reasons and both masks. `--dry-run` only prints the input checks; it does not start MATLAB, submit jobs or write a manifest.
+2. Follow the `work` path in `current.json`. Confirm `glm.log` reports SPM12, and `FFA.log` and `LOC.log` report SPM8 with the intended PPPI installation. This pilot must demonstrate that the local PPPI build can read the SPM12 model. If `contains.m` shadows MATLAB and `dlmwrite` fails, see the [toolbox compatibility discussion](https://www.nitrc.org/forum/forum.php?forum_id=1970&thread_id=10512). The pipeline does not patch installed software.
+3. Check each seed's `requested.mat` and `qc.json` for run order, surviving voxels, fitted columns, rank, residual degrees of freedom, non-estimable terms, actual contrast weights and skipped contrasts. Check the `glm/PPI_*` models against the retained sessions. A completed pilot should have a valid difference image for each usable seed, with opposite signs in the two LOC exports. Review sparse conditions before cohort processing.
+
+## Cohort execution
+
+On Wish keep the previous `run` value. Local jobs use GNU `xargs -P` with `GPPI_NJOBS` participants at once (default 1). Start conservatively because each job uses a MATLAB license and holds a multi-session model in memory.
+
+On SLURM, set the same environment for the cluster's installations, then use the following launcher instead:
+
+```bash
+run="$CODE_PATH/gPPI_code/dAT-seen/run_gppi.sh"
+```
+
+The SLURM launcher submits one `sbatch` job per usable participant and a separate job for the group stage. Set `SBATCH_PARTITION` and other site-specific resource overrides as necessary; see [worker.sh](worker.sh). The submission environment must be available on compute nodes.
+
+```bash
+bash "$run" preflight
+bash "$run" subjects
+# Wait for participant jobs to finish and resolve failures before group inference.
+bash "$run" group --dry-run
+bash "$run" group
+```
+
+All products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for worker output. Rerunning `subjects` reuses completed participants with matching input and code signatures. `subjects --subject SC108 --force` creates a fresh attempt without deleting earlier files. Use it after replacing toolboxes in place. Do not move the work directories: SPM stores absolute paths. Group processing rechecks the eligible cohort and refuses stale, incomplete or failed participants. Scientific exclusions are recorded separately. `group/current.json` points to the last successful group attempt.
+
+## Model and interpretation
+
+- [SPM12](dat_glm.m): retain every valid run with both seen categories, even if fewer than eight. Split retained scans, smooth once at 5 mm FWHM and fit one participant GLM with one session per run. TR 1.5 s, microtime 16/8, canonical HRF without derivatives, high-pass 128 s, AR(1). Discard three BOLD volumes; the event files and confounds are already adjusted. Do not subtract 4.5 s again.
+- [SPM8/PPPI](dat_pppi.m): separately extract each seed's first eigenvariate (`P.extract = 'eig'`) without contrast-based adjustment (`P.contrast = 0`), matching [MSP1](https://github.com/Cogitate-consortium/cogitate-msp1/blob/e60764df21ab63d39ffa726a0dd38c2b6f1e3e9a/coglib/fmri/gppi/gppi_analysis_combined.m#L59-L107). Pool sides and fit a main effect and PPI for each observed condition: probed seen face/object, probed unseen face/object, false alarm to a probed blank, unprobed face/object/blank. Correctly rejected probed blanks are implicit baseline. Unlike the fixed MSP1 list, omit absent events per session and allow variable conditions with the leading `'0'` task flag when needed.
+- Request unweighted T contrasts for seen face, seen object and **seen face minus seen object for both seeds** with MSP1's `MinEvents = 5`. This is a toolbox contrast setting, not a five-trials-per-run filter. [Fit checks](dat_check_fit.m) require equal contributions across retained sessions for the difference. A missing or unexpected primary contrast blocks pooling; a demonstrably non-estimable difference or empty first-level mask overlap is a documented seed exclusion.
+- [Group analysis](dat_group.py): one `face_minus_object_con.nii.gz` per participant per seed. Intercept-only, two-sided Nilearn inference with 5,000 permutations, random state 0, cluster-forming p = 0.001 and maximum cluster-size FWE p < 0.05 per seed. Each seed has `included.tsv`, signed t maps, `logp_max_size.nii.gz` (negative log base 10 of corrected p) and a thresholded signed t map. LOC also has `object_minus_face_exp2_*` copies of signed estimates and t maps for Exp2 comparisons. They share the same corrected p-values, not a second test.
+
+Run `python3 gPPI_code/dAT-seen/test_pipeline.py -v` from `fMRI` for synthetic input, dispatch, resume, sign and reduced-permutation tests. These do not replace the MATLAB pilot.

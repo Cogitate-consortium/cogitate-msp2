@@ -1,0 +1,199 @@
+"""Synthetic dAT tests. No participant data, SPM, sbatch or MATLAB required."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+import nibabel as nib
+import numpy as np
+
+import dat_inputs as data
+from dat_group import estimate, export_seed, group_test
+import pipeline
+
+
+def save(path, array):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = nib.Nifti1Image(np.asarray(array, dtype=np.float32), np.eye(4))
+    if img.ndim == 4:
+        img.header.set_zooms((1, 1, 1, 1.5))
+    nib.save(img, path)
+
+
+class Inputs(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.csv = self.root / "subjects.csv"
+        self.csv.write_text("sub_code;SYNCHRONY_min_seen\nSC001;TRUE\nSC002;FALSE\n")
+        deriv = self.root / "derivatives"
+        ev = deriv / "regressoreventfiles"
+        config = patch.multiple(data, DERIV=deriv, EVENT_ROOT=ev)
+        config.start()
+        self.addCleanup(config.stop)
+        self.sub = "sub-SC001"
+        self.prefix = "sub-SC001_ses-V2_task-VG_run-3"
+        self.ev = ev / self.sub / "ses-V2"
+        self.conf = self.ev / "confound_event_files" / (self.prefix + "_confounds.txt")
+        self.conf.parent.mkdir(parents=True)
+        np.savetxt(self.conf, np.ones((40, 26)))
+        bold = deriv / "fmriprep" / self.sub / "ses-V2" / "func"
+        save(bold / f"{self.prefix}_space-{data.SPACE}_desc-preproc_bold.nii.gz",
+             np.ones((4, 4, 4, 43)))
+        masks = deriv / "gppi_seeds" / self.sub
+        for label in data.SEEDS.values():
+            save(masks / f"{self.sub}_rel_irrel_bh_{label}_n_voxels_300_space-{data.SPACE}.nii.gz",
+                 np.ones((4, 4, 4)))
+        for name in data.TASKS:
+            self.event(name).write_text("6 0.25 1\n" if name in data.TASKS[:2] else "0 0 0\n")
+            self.event(name, "Right").write_text("0 0 0\n")
+        self.event(data.TASKS[0], "Right").write_text("1.5 0.25 1\n")
+
+    def event(self, name, side="Left"):
+        return self.ev / f"{self.prefix}_{name}{side}_EV.txt"
+
+    def test_sparse_pooling_and_alignment(self):
+        self.assertEqual(data.subjects(self.csv), [self.sub])
+        record = data.participant(self.sub)
+        self.assertEqual(len(record["runs"]), 1)
+        run = record["runs"][0]
+        self.assertEqual((run["number"], run["scans"]), (3, 40))
+        self.assertEqual(run["events"]["probedSeenFace"]["onset"], [1.5, 6])
+        self.assertEqual(len(record["counts"]["3"]), 8)
+        self.assertEqual(record["counts"]["3"]["probedFalsealarmNone"], 0)
+        self.assertEqual(set(record["seeds"]), {"FFA", "LOC"})
+        self.assertEqual(json.loads(json.dumps(record)), record)
+        before = pipeline.signature(record)
+        self.event(data.TASKS[-1]).write_text("2 0.25 1\n")
+        self.assertNotEqual(before, pipeline.signature(data.participant(self.sub)))
+
+    def test_invalid_inputs(self):
+        np.savetxt(self.conf, np.ones((40, 28)))
+        self.assertIn("26 finite", data.participant(self.sub)["excluded"]["3"])
+        np.savetxt(self.conf, np.ones((37, 26)))
+        self.assertIn("40 x 26", data.participant(self.sub)["excluded"]["3"])
+        self.event("probedSeenObject").write_text("0 0 0\n")
+        self.assertIn("Missing real", data.participant(self.sub)["excluded"]["3"])
+        self.event("unprobedNone").unlink()
+        self.assertIn("unprobedNoneLeft", data.participant(self.sub)["excluded"]["3"])
+        self.csv.write_text("sub_code;SYNCHRONY_min_seen\nSC001;TRUE\nSC001;TRUE\n")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            data.subjects(self.csv)
+
+    def test_export_and_resume(self):
+        record = data.participant(self.sub)
+        work = self.root / self.sub / "attempt"
+        images = {}
+        for seed in record["seeds"]:
+            path = work / seed / "contrast.nii"
+            save(path, np.ones((4, 4, 4)))
+            pipeline.write_json(path.parent / "qc.json", {
+                "runs": 3, "face_object": {"file": str(path)},
+                "face": {"file": str(path)}, "object": {"file": str(path)},
+            })
+            images[seed] = str(export_seed(work, seed, record))
+            comp = path.parent / "object_minus_face_exp2_con.nii.gz"
+            self.assertEqual(comp.exists(), seed == "LOC")
+            if seed == "LOC":
+                np.testing.assert_array_equal(nib.load(comp).get_fdata(), -1)
+        with patch.object(pipeline, "OUTPUT", self.root):
+            pipeline.write_json(work.parent / "current.json", {
+                "signature": pipeline.signature(record), "status": "complete",
+                "images": images, "excluded": {},
+            })
+            self.assertTrue(pipeline.completed(record))
+            Path(images["FFA"]).unlink()
+            self.assertFalse(pipeline.completed(record))
+
+    def test_seed_exclusion_and_failed_attempt(self):
+        def fake_stage(work, stage):
+            if stage == "glm":
+                (work / "glm").mkdir()
+                (work / "glm/SPM.mat").touch()
+            elif stage == "FFA":
+                pipeline.write_json(work / stage / "qc.json", {"runs": 3, "exclusion": "no overlap"})
+            else:
+                path = work / stage / "contrast.nii"
+                save(path, np.ones((4, 4, 4)))
+                pipeline.write_json(path.parent / "qc.json", {
+                    "runs": 3, "face_object": {"file": str(path)},
+                })
+
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.object(pipeline, "subjects", return_value=[self.sub]), \
+                patch.object(pipeline, "matlab", side_effect=fake_stage) as matlab:
+            pipeline.run_subject(self.sub, False)
+            pipeline.run_subject(self.sub, False)
+            self.assertEqual([call.args[1] for call in matlab.call_args_list], ["glm", "FFA", "LOC"])
+            inputs, exclusions = pipeline.collect()
+            self.assertFalse(inputs["FFA"])
+            self.assertEqual(len(inputs["LOC"]), 1)
+            self.assertEqual(exclusions[self.sub]["FFA"], "no overlap")
+            matlab.side_effect = RuntimeError("aborted")
+            with self.assertRaisesRegex(RuntimeError, "aborted"):
+                pipeline.run_subject(self.sub, True)
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                pipeline.collect()
+
+    def test_launch_dry_runs_match(self):
+        bash = (r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt"
+                else shutil.which("bash"))
+        env = dict(os.environ, BIDS_ROOT=str(self.root), SUBJECT_CSV=str(self.csv),
+                   PYTHON_BIN=sys.executable, REGRESSOR_EVENT_ROOT=str(data.EVENT_ROOT))
+        results = []
+        for entry in (data.HERE, data.HERE.parent / "no_slurm/dAT-seen"):
+            results.append(subprocess.check_output(
+                [bash, "run_gppi.sh", "subjects", "--dry-run", "--subject", "SC001"],
+                cwd=entry, env=env, text=True))
+        self.assertEqual(results[0], results[1])
+        self.assertIn("runs: [3]", results[0])
+        self.assertFalse((data.DERIV / "spm_gppi").exists())
+
+    def test_dispatch(self):
+        with patch.object(pipeline, "OUTPUT", self.root), patch("subprocess.run") as run:
+            pipeline.launch("slurm", "subjects", [self.sub], False)
+            self.assertEqual(run.call_args.args[0][0], "sbatch")
+            self.assertEqual(run.call_args.args[0][-1], self.sub)
+            with patch.dict(os.environ, GPPI_NJOBS="2"):
+                pipeline.launch("local", "subjects", [self.sub], False)
+            self.assertEqual(run.call_args.args[0][:6], ["xargs", "-0", "-n", "1", "-P", "2"])
+            self.assertEqual(run.call_args.kwargs["input"], b"sub-SC001\0")
+
+
+class Group(unittest.TestCase):
+    def test_permutations_and_sign(self):
+        rng = np.random.default_rng(17)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "maps"
+            inputs = []
+            for i in range(8):
+                path = Path(tmp) / f"sub-{i}" / "LOC" / "face_minus_object_con.nii.gz"
+                x = np.zeros((10, 10, 10))
+                x[2:8, 2:8, 2:8] = rng.normal(size=(6, 6, 6))
+                x[4:6, 4:6, 4:6] += 5
+                save(path, x)
+                inputs.append((f"sub-{i}", path))
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                group_test(inputs + inputs[:1], dest, "LOC")
+            with self.assertRaisesRegex(ValueError, "Wrong seed"):
+                group_test(inputs, dest, "FFA")
+            group_test(inputs, dest, "LOC", n_perm=32)
+            t = nib.load(dest / "face_minus_object_t.nii.gz").get_fdata()
+            self.assertGreater(t[4, 4, 4], 0)
+            np.testing.assert_allclose(nib.load(dest / "object_minus_face_exp2_t.nii.gz").get_fdata(), -t)
+            p = nib.load(dest / "logp_max_size.nii.gz").get_fdata()
+            masked = nib.load(dest / "face_minus_object_t_cluster_fwe05.nii.gz").get_fdata()
+            np.testing.assert_allclose(masked, np.where(p > -np.log10(.05), t, 0))
+            save(inputs[0][1], np.zeros_like(t))
+            with self.assertRaisesRegex(ValueError, "Empty"):
+                estimate(inputs[0][1])
+
+
+if __name__ == "__main__":
+    unittest.main()
