@@ -60,9 +60,9 @@ _ACTIVATION_GROUP_GFEAT = re.compile(
 # fslFeat top-level folder -> directory under code root containing job_files/
 CODE_SUBDIR_BY_FSLFEAT_ANALYSIS: dict[str, str] = {
     "activation": "activation",
-    "gPPI_dAT-seen": "gPPI_code/dAT-seen",
-    "gPPI_AT-seen-go": "gPPI_code/AT-seen-go",
-    "gPPI_AT-seen-no-go": "gPPI_code/AT-seen-no-go",
+    "gPPI_dAT-seen": "gPPI_code/FSL_implementation/dAT-seen",
+    "gPPI_AT-seen-go": "gPPI_code/FSL_implementation/AT-seen-go",
+    "gPPI_AT-seen-no-go": "gPPI_code/FSL_implementation/AT-seen-no-go",
     "FIR": "FIR",
     "EVC": "EVC",
     "glm": "glm",

@@ -3,13 +3,11 @@ __pycache__/
 example_feat/
 example_code/
 data_demo/
-gPPI_code/gPPI_analyses_description/
+gPPI_code/**/gPPI_analyses_description/
 gppi_old_vs_new.md
 hpc_commands.md
 hpc_no_scheduler.md
-gPPI_code/no_slurm/AT-seen-go/job_files/
-gPPI_code/no_slurm/AT-seen-no-go/job_files/
-gPPI_code/no_slurm/dAT-seen/job_files/
+gPPI_code/**/no_slurm/*/job_files/
 EVC/no_slurm/job_files/
 derivatives/
 fsf_files/

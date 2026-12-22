@@ -43,7 +43,7 @@ CODE_DIR = Path(__file__).resolve().parent
 CODE_ROOT = CODE_DIR.parent
 sys.path.insert(0, str(CODE_ROOT))
 sys.path.insert(0, str(CODE_DIR))
-sys.path.insert(0, str(CODE_DIR / "dAT-seen"))
+sys.path.insert(0, str(CODE_DIR / "FSL_implementation" / "dAT-seen"))
 
 from demo_paths import BIDS_ROOT as _DP_BIDS  # noqa: E402
 from roi_definitions import (  # noqa: E402

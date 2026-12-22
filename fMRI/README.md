@@ -10,7 +10,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 ### Operating systems
 
-- **Linux** (bash + SLURM job scripts). Analyses were developed and run on an HPC Linux cluster (CentOS-compatible module environment). macOS/Windows are not supported for the FEAT pipelines. Hosts without a scheduler (e.g. Wish) use the `no_slurm/` copies under `gPPI_code/` and `EVC/` (`xargs -P`, not `sbatch`).
+- **Linux** (bash + SLURM job scripts). Analyses were developed and run on an HPC Linux cluster (CentOS-compatible module environment). macOS/Windows are not supported for the FEAT pipelines. Hosts without a scheduler (e.g. Wish) use the `no_slurm/` copies under `gPPI_code/FSL_implementation/` and `EVC/` (`xargs -P`, not `sbatch`).
 
 ### Software dependencies
 
@@ -305,24 +305,24 @@ bash make_3rd_level_inclusion_report.sh
 
 
 
-### 6. gPPI (`gPPI_code/`)
+### 6. gPPI (`gPPI_code/FSL_implementation/`)
 
-**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds. Implemented model: `gPPI_code/gPPI_analyses_description/gPPI_run.md`. Preregistration snapshot (not rewritten to match the code): `gPPI_planned.md`.
+**Purpose:** Generalized psychophysiological interaction (gPPI) with **FFA** and **LOC** seeds. dAT-seen, AT-seen-go, and AT-seen-no-go all send **cope 4** (`ppi_pref_gt_nonpref`) to the group level for both seeds. Implemented model: `gPPI_code/FSL_implementation/gPPI_analyses_description/gPPI_run.md`. Preregistration snapshot (not rewritten to match the code): `gPPI_planned.md`.
 
-Pipelines are organized by task condition under `gPPI_code/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
+Pipelines are organized by task condition under `gPPI_code/FSL_implementation/`: **dAT-seen** (task-VG), **AT-seen-go** (task-Replay Hits), **AT-seen-no-go** (task-Replay Correctrejects), plus a cross-condition **conjunction** (§6d).
 
 **Extra dependencies:** Event files from §1; seed masks in `gppi_seeds/` (Experiment 1); fMRIPrep MNI BOLD (§2); EVC ROIs from §3 (optional follow-up only). Subjects: `SYNCHRONY_min_seen == TRUE`.
 
-#### 6a. dAT-seen (`gPPI_code/dAT-seen/`)
+#### 6a. dAT-seen (`gPPI_code/FSL_implementation/dAT-seen/`)
 
 FSL gPPI for **dAT-seen** (task-VG, runs 1–8): one 1st-level model per seed with `probedSeenFace`, `probedSeenObject`, the seed timecourse, `ppi_probedSeenFace`, `ppi_probedSeenObject`, and remaining trial types as nuisances (including `probedUnseenFace`; `probedCorrectrejectNone` is implicit baseline). Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_dAT-seen/`.
 
 A run is included only if both psych EVs have real events. 07 will not pool a leftover `.feat` unless 03 still has a current 1st-level FSF for that run.
 
-Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/dAT-seen/` and `gPPI_code/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
+Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants`. Official `gPPI_code/FSL_implementation/dAT-seen/` and `gPPI_code/FSL_implementation/no_slurm/dAT-seen/` write the same `task-VG` files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one copy while the other is still extracting.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/dAT-seen"
+cd "${CODE_PATH}/gPPI_code/FSL_implementation/dAT-seen"
 
 bash 00_reset_for_rerun.sh            # dry-run
 bash 00_reset_for_rerun.sh --with-timecourses --execute
@@ -349,7 +349,7 @@ bash run_copy_gppi_2nd_lvl_for_evc.sh   # → derivatives/gppi/dAT-seen/2nd_lvl/
 
 Steps **12–13** convert group FEAT one-sample t-maps to JZS Bayes Factors (Pingouin) and summarize `% voxels with BF > 3` per theory ROI (GNW / IIT). Step **14** counts cluster-corrected 3rd-level voxels (`thresh_zstat1` / `thresh_zstat2`) in the same ROIs (needs 10, not 12). Override paths with `$BIDS_ROOT` / `$MASKS_PATH` if needed.
 
-#### 6b. AT-seen-go (`gPPI_code/AT-seen-go/`)
+#### 6b. AT-seen-go (`gPPI_code/FSL_implementation/AT-seen-go/`)
 
 FSL gPPI for **AT-seen-go** (task-Replay Hits, runs 1–4): one 1st-level model per seed with `HitFace`, `HitObject`, the seed timecourse, `ppi_HitFace`, `ppi_HitObject`, and remaining trial types as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-go/`.
 
@@ -358,7 +358,7 @@ A run is included only if both psych EVs have real events, so go and no-go can d
 Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Seed timecourses must be regenerated (`--with-timecourses`): 02 drops the same 3 dummy volumes as `fmri(ndelete)` before `fslmeants` (fMRIPrep keeps those volumes in `desc-preproc_bold`). Replay go and no-go write the same files under `derivatives/gppi_timecourse/`; 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` in one pipeline while the other is still extracting.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/AT-seen-go"
+cd "${CODE_PATH}/gPPI_code/FSL_implementation/AT-seen-go"
 
 bash 00_reset_for_rerun.sh            # dry-run
 bash 00_reset_for_rerun.sh --with-timecourses --execute
@@ -383,7 +383,7 @@ bash inspect_2nd_level_for_3rd.sh
 bash run_copy_gppi_2nd_lvl_for_evc.sh
 ```
 
-#### 6c. AT-seen-no-go (`gPPI_code/AT-seen-no-go/`)
+#### 6c. AT-seen-no-go (`gPPI_code/FSL_implementation/AT-seen-no-go/`)
 
 Same FSL gPPI as §6b, for **AT-seen-no-go** (task-Replay Correctrejects, runs 1–4): one 1st-level model per seed with `CorrectrejectFace`, `CorrectrejectObject`, the seed timecourse, `ppi_CorrectrejectFace`, `ppi_CorrectrejectObject`, and remaining trial types (including Hits) as nuisances. Group maps are **cope 4** (`ppi_pref_gt_nonpref`: FFA = face−object PPI; LOC = object−face PPI). 3rd-level FEAT tests both tails as separate one-sided contrasts at the same cluster-forming z ≥ 3.1 and cluster *p* < 0.05 (`thresh_zstat1` = positive group mean; `thresh_zstat2` = negative). FEAT outputs go under `fslFeat/gPPI_AT-seen-no-go/`.
 
@@ -392,7 +392,7 @@ A run is included only if both psych EVs have real events, so go and no-go can d
 Reset with `00_reset_for_rerun.sh` before a full re-run, then 01–14 (include 02 if you passed `--with-timecourses`). FEAT will not overwrite completed directories. Replay seed timecourses are shared with AT-seen-go (`derivatives/gppi_timecourse`); pass `--with-timecourses` so 02 re-extracts after dropping dummy volumes. 02 flock-serializes overlapping jobs. Do not run `00_reset_for_rerun.sh --with-timecourses` while the other pipeline’s 02 is still extracting.
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/AT-seen-no-go"
+cd "${CODE_PATH}/gPPI_code/FSL_implementation/AT-seen-no-go"
 
 bash 00_reset_for_rerun.sh            # dry-run
 bash 00_reset_for_rerun.sh --execute  # keep shared Replay timecourses unless --with-timecourses
@@ -417,12 +417,12 @@ bash inspect_2nd_level_for_3rd.sh
 bash run_copy_gppi_2nd_lvl_for_evc.sh
 ```
 
-#### 6d. Conjunction (`gPPI_code/gPPI_conjunction_analysis/`)
+#### 6d. Conjunction (`gPPI_code/FSL_implementation/gPPI_conjunction_analysis/`)
 
 **Descriptive conjunction** of cluster-thresholded group PPI maps across **dAT-seen ∩ AT-seen-go ∩ AT-seen-no-go** (prereg: similar regions across all three seen conditions; FFA and LOC seeds separately). Inputs are each pipeline’s 3rd-level `thresh_zstat1.nii.gz` (GRF: forming z ≥ 3.1, cluster *p* < 0.05).
 
 ```bash
-cd "${CODE_PATH}/gPPI_code/gPPI_conjunction_analysis"
+cd "${CODE_PATH}/gPPI_code/FSL_implementation/gPPI_conjunction_analysis"
 
 # After 3rd-level FEAT for all three conditions:
 bash run_gPPI_conjunction.sh
@@ -614,13 +614,14 @@ fMRI/
 ├── glm/                     # Shared VG 1st-level GLM + FEAT QC
 ├── activation/              # Seen vs unseen face/object GLM
 ├── gPPI_code/               # FFA/LOC psychophysiological interaction
-│   ├── dAT-seen/            # dAT-seen (task-VG) gPPI pipeline
-│   ├── AT-seen-go/          # AT-seen-go (task-Replay Hits) gPPI pipeline
-│   ├── AT-seen-no-go/       # AT-seen-no-go (task-Replay Correctreject) gPPI
-│   ├── no_slurm/            # Wish copies (same BIDS outputs; local xargs)
 │   ├── stats_evc_table.py   # one-sample tests of EVC ROI mean z-stats
-│   ├── gPPI_conjunction_analysis/  # descriptive 3-condition conjunction
-│   └── gPPI_analyses_description/  # prereg (planned) vs implemented run notes
+│   └── FSL_implementation/
+│       ├── dAT-seen/        # dAT-seen (task-VG) gPPI pipeline
+│       ├── AT-seen-go/      # AT-seen-go (task-Replay Hits) gPPI pipeline
+│       ├── AT-seen-no-go/   # AT-seen-no-go (task-Replay Correctreject) gPPI
+│       ├── no_slurm/        # Wish copies (same BIDS outputs; local xargs)
+│       ├── gPPI_conjunction_analysis/  # descriptive 3-condition conjunction
+│       └── gPPI_analyses_description/  # local notes (gitignored)
 ├── FIR/                     # FIR timecourse models
 ├── decoding/                # nibetaseries decoding (see decoding/readme.md)
 ├── MNI_standard_space/      # Reference templates

@@ -23,7 +23,7 @@ Load this **inside tmux** before 01–08. 01 fails immediately if `RAW_DIR` is m
 
 Delete a job’s `.run` marker under `job_files/` to retry a failed step. 06 skips subjects that already have `*_evc_300_V1V2.nii.gz` — remove those MNI masks to rebuild after the T1w→MNI warp fix.
 
-Keep 04/05/06 inside tmux (see `gPPI_code/no_slurm/keep_jobs_after_ssh.md`).
+Keep 04/05/06 inside tmux (see `gPPI_code/FSL_implementation/no_slurm/keep_jobs_after_ssh.md`).
 
 ## Reset
 
