@@ -1,6 +1,18 @@
 # dAT-seen SPM/PPPI on Wish
 
-Follow the [shared setup and one-participant pilot](../../dAT-seen/README.md#wish-one-participant-smoke-test) before running the cohort. The local launcher uses the same model and outputs as SLURM, with `GPPI_NJOBS` controlling concurrent participants. Run in a persistent terminal such as `tmux`.
+Follow the [shared setup and one-participant pilot](../../dAT-seen/README.md) before running the cohort. The local launcher uses the same model and outputs as SLURM, with `GPPI_NJOBS` controlling concurrent participants. Run in a persistent terminal such as `tmux`.
+
+For a failed PPPI pilot with an estimated task GLM, retry **before** launching a fresh attempt:
+
+```bash
+cd "$CODE_PATH/gPPI_code/no_slurm/dAT-seen"
+bash run_gppi.sh subjects --subject SC108 --resume-glm --dry-run && \
+  bash run_gppi.sh subjects --subject SC108 --resume-glm
+```
+
+New attempts default to `/tmp` for BOLD volumes, leaving 50 GiB of headroom. Models and QC stay on permanent storage. Set `GPPI_SCRATCH_ROOT=work` for a fully retained pilot or `GPPI_KEEP_SCRATCH=1` to skip automatic cleanup of temporary scans. Resume never relocates existing scans.
+
+For the cohort after validating the pilot:
 
 ```bash
 cd "$CODE_PATH/gPPI_code/no_slurm/dAT-seen"

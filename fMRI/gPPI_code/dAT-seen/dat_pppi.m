@@ -13,6 +13,8 @@ mkdir(P.GroupDir);
 P.VOI = fullfile(dest,'seed.nii');  % 3D working copy prepared by pipeline.py
 task = load(fullfile(P.directory,'SPM.mat'),'SPM');
 cd(P.directory);
+if ~isfield(m,'scan_root'), m.scan_root = work; end  % Pre-scratch pilot.
+check_task_model(task.SPM, m);
 mask = spm_read_vols(spm_vol(task.SPM.VM.fname));
 overlap = nnz(mask > 0 & spm_read_vols(spm_vol(P.VOI)) > 0);
 fprintf('%s: %d voxels in first-level mask\n',seed,overlap);
@@ -73,6 +75,27 @@ if ~isfield(qc,'face_object') && strcmp(qc.skipped.face_object,'Non-estimable co
     qc.exclusion = 'Non-estimable seen-face minus seen-object contrast';
 end
 write_qc(dest, qc, overlap, m);
+end
+
+function check_task_model(SPM, m)
+% Recheck the fitted model, including the absolute scan paths on a retry.
+assert(SPM.xX.erdf > 0 && numel(SPM.Sess) == numel(m.runs) && ...
+       numel(SPM.Vbeta) == size(SPM.xX.X,2), 'Incomplete task GLM');
+for i = 1:numel(SPM.Vbeta)
+    assert(exist(SPM.Vbeta(i).fname,'file') == 2, 'Missing task beta %d',i);
+end
+for s = 1:numel(m.runs)
+    run = m.runs(s);
+    rows = SPM.Sess(s).row;
+    assert(numel(rows) == run.scans && isequal(size(SPM.Sess(s).C.C),[run.scans 26]), ...
+           'GLM session %d differs from manifest',s);
+    folder = fullfile(m.scan_root,sprintf('run-%d',run.number));
+    for i = 1:run.scans
+        expected = fullfile(folder,sprintf('svol_%05d.nii',i));
+        assert(strcmp(SPM.xY.VY(rows(i)).fname, expected), ...
+               'Unexpected scan path in session %d, scan %d',s,i);
+    end
+end
 end
 
 function write_qc(dest, qc, overlap, m)

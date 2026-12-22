@@ -1,5 +1,5 @@
 function dat_glm(work)
-% SPM12 task model. All temporary and derived images stay in this attempt.
+% Only generated BOLD volumes use scan_root. Keep the model in permanent work.
 assert(strcmpi(spm('Ver'), 'SPM12'), 'Expected SPM12');
 spm('defaults', 'FMRI');
 spm_get_defaults('cmdline', true);
@@ -12,7 +12,7 @@ spec.timing = struct('units','secs','RT',1.5,'fmri_t',16,'fmri_t0',8);
 for s = 1:numel(manifest.runs)
     run = manifest.runs(s);
     fprintf('Session %d = VG run %d\n', s, run.number);
-    runDir = fullfile(work, sprintf('run-%d', run.number));
+    runDir = fullfile(manifest.scan_root, sprintf('run-%d', run.number));
     mkdir(runDir);
     raw = gunzip(run.bold, runDir);
     images = spm_vol(raw{1});

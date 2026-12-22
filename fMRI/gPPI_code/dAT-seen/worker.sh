@@ -13,7 +13,7 @@ item=${!#}
 args=()
 if [[ $stage == subjects ]]; then
     args=(--subject "$item")
-    if [[ $1 == --force ]]; then args+=(--force); fi
+    if [[ $1 == --force || $1 == --resume-glm ]]; then args+=("$1"); fi
 fi
 log="$BIDS_ROOT/derivatives/spm_gppi/dAT-seen/logs/$item.log"
 echo "Starting $item; log: $log"

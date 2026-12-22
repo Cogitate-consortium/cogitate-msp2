@@ -13,6 +13,7 @@ import nibabel as nib
 import numpy as np
 
 import dat_inputs as data
+import dat_scratch as scratch
 from dat_group import estimate, export_seed, group_test
 import pipeline
 
@@ -30,6 +31,9 @@ class Inputs(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        env = patch.dict(os.environ, GPPI_SCRATCH_ROOT="work", GPPI_KEEP_SCRATCH="0")
+        env.start()
+        self.addCleanup(env.stop)
         self.csv = self.root / "subjects.csv"
         self.csv.write_text("sub_code;SYNCHRONY_min_seen\nSC001;TRUE\nSC002;FALSE\n")
         deriv = self.root / "derivatives"
@@ -171,6 +175,130 @@ class Inputs(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "failed"):
                 pipeline.collect()
 
+    def fake_fit(self, work, stage):
+        manifest = json.loads((work / "inputs.json").read_text())
+        scans = Path(manifest.get("scan_root", work))
+        if stage == "glm":
+            (work / "glm").mkdir()
+            for name in ("SPM.mat", "mask.nii", "ResMS.nii", "beta_0001.nii"):
+                (work / "glm" / name).write_bytes(b"model")
+            (work / "glm.log").write_text("Done    'Model estimation'\n")
+            for run in manifest["runs"]:
+                for volume in scratch.volumes(scans, run):
+                    save(volume, np.ones((4, 4, 4)))
+            return
+        self.assertTrue((scans / "run-3/svol_00040.nii").is_file())
+        (work / stage / "requested.mat").write_bytes(b"settings")
+        (work / f"{stage}.log").write_text(stage)
+        model = work / "glm" / f"PPI_{stage}_gPPI_300"
+        model.mkdir()
+        path = model / "con.nii"
+        save(path, np.ones((4, 4, 4)))
+        pipeline.write_json(work / stage / "qc.json", {"runs": 3, "face_object": {"file": str(path)}})
+
+    def test_resume_legacy_pilot(self):
+        record = data.participant(self.sub)
+        directory = self.root / self.sub
+        work = directory / "attempt-pilot"
+        pipeline.write_json(work / "inputs.json", record)
+        self.fake_fit(work, "glm")
+        (work / "FFA").mkdir()
+        self.fake_fit(work, "FFA")
+        current = directory / "current.json"
+        pipeline.write_json(current, dict(status="failed", signature="old", work=str(work), tools=pipeline.tools()))
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.object(pipeline, "matlab", side_effect=self.fake_fit) as matlab:
+            with patch.object(sys, "argv", ["pipeline.py", "local", "subjects", "--subject", "SC001",
+                                            "--resume-glm", "--dry-run"]), \
+                    patch.object(pipeline, "subjects", return_value=[self.sub]):
+                pipeline.main()
+            matlab.assert_not_called()
+            self.assertFalse(list(work.glob("previous-pppi-*")))
+            pipeline.run_subject(self.sub, False, resume_glm=True)
+            self.assertEqual([c.args[1] for c in matlab.call_args_list], ["FFA", "LOC"])
+            self.assertEqual(pipeline.completed(record)["work"], str(work))
+        self.assertTrue((work / "run-3/svol_00001.nii").is_file())
+        archive, = work.glob("previous-pppi-*")
+        for name in ("FFA.log", "FFA/requested.mat", "glm/PPI_FFA_gPPI_300/con.nii", "current.json"):
+            self.assertTrue((archive / name).is_file())
+
+    def test_scratch_failure_resume_and_cleanup(self):
+        def fail_loc(work, stage):
+            if stage == "LOC":
+                raise RuntimeError("PPPI failure")
+            self.fake_fit(work, stage)
+
+        current = self.root / self.sub / "current.json"
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.dict(os.environ, GPPI_SCRATCH_ROOT="", SLURM_TMPDIR=str(self.root),
+                           GPPI_SCRATCH_RESERVE_GIB="0"), \
+                patch.object(scratch, "private_base", return_value=self.root.resolve()) as base, \
+                patch.object(pipeline, "matlab", side_effect=fail_loc) as matlab:
+            with self.assertRaisesRegex(RuntimeError, "PPPI failure"):
+                pipeline.run_subject(self.sub, False)
+            base.assert_called_once_with(str(self.root))
+            failed = json.loads(current.read_text())
+            self.assertTrue(failed["glm_ready"])
+            scans, work = Path(failed["scan_root"]), Path(failed["work"])
+            self.assertNotEqual(scans, work)
+            self.assertTrue((scans / "run-3/svol_00040.nii").is_file())
+            self.assertFalse(list(self.root.glob("claim-*")))
+            with patch.object(pipeline, "glm_signature", return_value="stale"):
+                with self.assertRaisesRegex(RuntimeError, "GLM changed"):
+                    pipeline.run_subject(self.sub, False, resume_glm=True)
+            self.event(data.TASKS[0]).write_text("5 0.25 1\n")
+            with self.assertRaisesRegex(RuntimeError, "inputs changed"):
+                pipeline.run_subject(self.sub, False, resume_glm=True)
+            self.event(data.TASKS[0]).write_text("6 0.25 1\n")
+            volume = scans / "run-3/svol_00002.nii"
+            volume.unlink()
+            with self.assertRaisesRegex(RuntimeError, "Missing or truncated"):
+                pipeline.run_subject(self.sub, False, resume_glm=True)
+            save(volume, np.ones((4, 4, 4)))
+            self.assertEqual(json.loads(current.read_text()), failed)
+            matlab.side_effect = self.fake_fit
+            pipeline.run_subject(self.sub, False, resume_glm=True)
+            self.assertEqual([c.args[1] for c in matlab.call_args_list], ["glm", "FFA", "LOC", "FFA", "LOC"])
+            self.assertFalse(scans.exists())
+            self.assertTrue(pipeline.completed(data.participant(self.sub))["scratch_cleaned"])
+            for name in ("glm/SPM.mat", "glm/beta_0001.nii", "glm/PPI_LOC_gPPI_300/con.nii",
+                         "FFA/face_minus_object_con.nii.gz", "LOC/qc.json", "inputs.json", "glm.log"):
+                self.assertTrue((work / name).is_file())
+
+    def test_scratch_space_and_retention(self):
+        with patch.object(pipeline, "OUTPUT", self.root), patch.dict(sys.modules, fcntl=MagicMock()), \
+                patch.dict(os.environ, GPPI_SCRATCH_ROOT=str(self.root),
+                           GPPI_KEEP_SCRATCH="1", GPPI_SCRATCH_RESERVE_GIB="0"), \
+                patch.object(scratch, "private_base", return_value=self.root.resolve()), \
+                patch.object(pipeline, "matlab", side_effect=self.fake_fit) as matlab:
+            with patch.object(shutil, "disk_usage", return_value=MagicMock(free=1)):
+                with self.assertRaisesRegex(RuntimeError, "Insufficient scratch"):
+                    pipeline.run_subject(self.sub, False)
+                matlab.assert_not_called()
+            pipeline.run_subject(self.sub, False)
+            state = pipeline.completed(data.participant(self.sub))
+            self.assertFalse(state["scratch_cleaned"])
+            scans = Path(state["scan_root"])
+            (scans / ".attempt").write_text("another attempt")
+            with self.assertRaisesRegex(RuntimeError, "unrelated scratch"):
+                scratch.cleanup(scans, Path(state["work"]), data.participant(self.sub)["runs"])
+            self.assertTrue((scans / "run-3/svol_00001.nii").is_file())
+
+    def test_scratch_reservations(self):
+        # Simulate a different worker holding a reservation while our gate is locked.
+        (self.root / "claim-other").write_text("80")
+        locks = MagicMock(LOCK_EX=1, LOCK_NB=2)
+        def flock(file, operation):
+            if operation == 3:
+                raise BlockingIOError
+        locks.flock.side_effect = flock
+        with patch.dict(sys.modules, fcntl=locks), patch.object(shutil, "disk_usage", return_value=MagicMock(free=100)):
+            with self.assertRaisesRegex(RuntimeError, "Insufficient scratch"):
+                with scratch.reserve(self.root, 15, 10):
+                    self.fail("overcommitted scratch")
+            with scratch.reserve(self.root, 10, 10):
+                pass
+
     def test_launch_dry_runs_match(self):
         bash = (r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt"
                 else shutil.which("bash"))
@@ -194,6 +322,9 @@ class Inputs(unittest.TestCase):
                 pipeline.launch("local", "subjects", [self.sub], False)
             self.assertEqual(run.call_args.args[0][:6], ["xargs", "-0", "-n", "1", "-P", "2"])
             self.assertEqual(run.call_args.kwargs["input"], b"sub-SC001\0")
+            for mode in ("local", "slurm"):
+                pipeline.launch(mode, "subjects", [self.sub], False, resume_glm=True)
+                self.assertIn("--resume-glm", run.call_args.args[0])
 
 
 class Group(unittest.TestCase):

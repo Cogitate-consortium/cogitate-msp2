@@ -12,6 +12,7 @@ import nibabel as nib
 
 from dat_inputs import HERE, OUTPUT, SEEDS, load_seed, participant, subjects
 from dat_group import SeedExcluded, export_seed, group_test
+from dat_scratch import check_owner, cleanup, scan_directory, volumes
 
 
 def write_json(path, data):
@@ -44,7 +45,7 @@ def tools():
 def signature(record):
     # Invalidate successful attempts when data, configuration or workers change.
     digest = hashlib.sha256(json.dumps([record, tools()], sort_keys=True).encode())
-    for name in ("dat_inputs.py", "dat_group.py", "pipeline.py", "dat_glm.m",
+    for name in ("dat_inputs.py", "dat_group.py", "dat_scratch.py", "pipeline.py", "dat_glm.m",
                  "dat_pppi.m", "dat_check_fit.m", "dat_stage.m"):
         digest.update((HERE / name).read_bytes())
     return digest.hexdigest()
@@ -78,7 +79,72 @@ def completed(record):
     return None
 
 
-def run_subject(sub, force):
+def glm_signature(record):
+    # PPPI-only edits must not invalidate a successfully estimated task model.
+    config = tools()
+    digest = hashlib.sha256(json.dumps(
+        [record["runs"], config["MATLAB_BIN"], config["SPM12_DIR"]], sort_keys=True
+    ).encode())
+    for name in ("dat_glm.m", "dat_stage.m"):
+        digest.update((HERE / name).read_bytes())
+    return digest.hexdigest()
+
+
+def resume_paths(directory, record):
+    """Validate before changing the failed attempt. Never silently start over."""
+    current = directory / "current.json"
+    state = json.loads(current.read_text(encoding="utf-8"))
+    work = Path(state["work"])
+    if (state["status"] != "failed" or work.parent != directory
+            or not work.name.startswith("attempt-") or work.is_symlink()):
+        raise RuntimeError("Expected a failed attempt in this participant directory")
+    manifest = json.loads((work / "inputs.json").read_text(encoding="utf-8"))
+    scans = Path(manifest.pop("scan_root", str(work)))
+    if manifest != record:
+        raise RuntimeError("Participant inputs changed; use --force for a fresh fit")
+    if "glm_signature" in state:
+        if state["glm_signature"] != glm_signature(record) or state.get("glm_ready") is not True:
+            raise RuntimeError("Task GLM changed or did not finish; use --force")
+    else:
+        # Older pilots have no stage checkpoint. A PPPI request is only written
+        # after MATLAB's GLM checks and the task/condition checks have passed.
+        log = (work / "glm.log").read_text(encoding="utf-8", errors="replace")
+        config = tools()
+        if (scans != work or any(state["tools"][k] != config[k] for k in ("SPM12_DIR", "MATLAB_BIN"))
+                or "Done 'Model estimation'" not in " ".join(log.split())
+                or not any((work / seed / "requested.mat").is_file() for seed in record["seeds"])):
+            raise RuntimeError("Cannot verify legacy GLM completion; use --force")
+    check_owner(scans, work)
+    for name in ("SPM.mat", "mask.nii", "ResMS.nii", "beta_0001.nii"):
+        path = work / "glm" / name
+        if not path.is_file() or not path.stat().st_size:
+            raise RuntimeError(f"Missing task model output: {path}")
+    for run in record["runs"]:
+        shape = nib.load(run["bold"]).shape[:3]
+        minimum = 352 + 4 * shape[0] * shape[1] * shape[2]
+        for path in volumes(scans, run):
+            if not path.is_file() or path.stat().st_size < minimum:
+                raise RuntimeError(f"Missing or truncated GLM scan: {path}; check node or use --force")
+    return work, scans
+
+
+def archive_pppi(work, current):
+    """Keep failed seed products for diagnostics, but never reuse their fits."""
+    archive = Path(tempfile.mkdtemp(prefix="previous-pppi-", dir=work))
+    write_json(archive / "current.json", json.loads(current.read_text(encoding="utf-8")))
+    (archive / "glm").mkdir()
+    for seed in SEEDS:
+        for path in (work / seed, work / f"{seed}.log", work / "glm" / f"PPI_{seed}_gPPI_300"):
+            if path.exists():
+                path.rename(archive / path.relative_to(work))
+    for pattern in (f"{work.parent.name}_*", "VOI_*", "PPI_*"):
+        for path in (work / "glm").glob(pattern):
+            if path.is_file():
+                path.rename(archive / "glm" / path.name)
+    print(f"Previous PPPI outputs: {archive}", flush=True)
+
+
+def run_subject(sub, force, resume_glm=False):
     directory = OUTPUT / sub
     with locked(directory):
         record = participant(sub)
@@ -87,17 +153,32 @@ def run_subject(sub, force):
         if not force and completed(record):
             print(f"{sub}: already complete")
             return
-        work = Path(tempfile.mkdtemp(prefix="attempt-", dir=directory))
-        print(f"{sub}: {work}", flush=True)
-        write_json(work / "inputs.json", record)
-        state = dict(signature=signature(record), work=str(work), tools=tools(),
-                     status="running", images={}, excluded={})
         current = directory / "current.json"
-        write_json(current, state)
+        keep = os.environ.get("GPPI_KEEP_SCRATCH", "0")
+        if keep not in ("0", "1"):
+            raise ValueError("GPPI_KEEP_SCRATCH must be 0 or 1")
+        if resume_glm:
+            work, scans = resume_paths(directory, record)
+            print(f"{sub}: reusing fitted task GLM in {work}", flush=True)
+            archive_pppi(work, current)
+        else:
+            work = Path(tempfile.mkdtemp(prefix="attempt-", dir=directory))
+            print(f"{sub}: {work}", flush=True)
+        state = dict(signature=signature(record), work=str(work), tools=tools(),
+                     glm_signature=glm_signature(record), glm_ready=resume_glm,
+                     status="running", images={}, excluded={})
         try:
-            matlab(work, "glm")
-            if not (work / "glm/SPM.mat").is_file():
-                raise RuntimeError(f"Missing task model; see {work / 'glm.log'}")
+            if not resume_glm:
+                with scan_directory(work, record) as scans:
+                    print(f"BOLD working directory: {scans}", flush=True)
+                    state["scan_root"] = str(scans)
+                    write_json(work / "inputs.json", dict(record, scan_root=str(scans)))
+                    write_json(current, state)
+                    matlab(work, "glm")
+                    if not (work / "glm/SPM.mat").is_file():
+                        raise RuntimeError(f"Missing task model; see {work / 'glm.log'}")
+            state.update(glm_ready=True, scan_root=str(scans))
+            write_json(current, state)
             for seed, info in record["seeds"].items():
                 (work / seed).mkdir()
                 nib.save(load_seed(info["path"]), work / seed / "seed.nii")
@@ -107,11 +188,22 @@ def run_subject(sub, force):
                 except SeedExcluded as exc:
                     print(f"{sub} {seed}: excluded: {exc}", flush=True)
                     state["excluded"][seed] = str(exc)
-            state["status"] = "complete"
+            state.update(status="complete", scratch_cleaned=False)
         except Exception as exc:
             state.update(status="failed", error=str(exc))
             raise
         finally:
+            # Failure to acquire space must not displace an earlier checkpoint.
+            if "scan_root" in state:
+                write_json(current, state)
+        # Commit the verified results before touching any generated volumes.
+        if scans != work and keep == "0" and set(state["images"]) == set(SEEDS):
+            try:
+                cleanup(scans, work, record["runs"])
+                state["scratch_cleaned"] = True
+            except (OSError, RuntimeError) as exc:
+                state["cleanup_warning"] = str(exc)
+                print(f"Scratch cleanup incomplete: {exc}", flush=True)
             write_json(current, state)
 
 
@@ -162,12 +254,14 @@ def preflight(selected, dry_run):
     return queue
 
 
-def launch(mode, stage, queue, force):
+def launch(mode, stage, queue, force, resume_glm=False):
     logs = OUTPUT / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     worker = [str(HERE / "worker.sh"), str(HERE / "pipeline.py"), stage]
     if force:
         worker.append("--force")
+    if resume_glm:
+        worker.append("--resume-glm")
     if mode == "slurm":
         for item in queue:
             subprocess.run(["sbatch", "--job-name=dat-" + item,
@@ -186,11 +280,15 @@ def main():
     parser.add_argument("mode", choices=["local", "slurm", "worker"])
     parser.add_argument("stage", choices=["preflight", "subjects", "group"])
     parser.add_argument("--subject", help="one eligible code for preflight or subjects")
-    parser.add_argument("--force", action="store_true", help="new subject attempt, retain old files")
+    retry = parser.add_mutually_exclusive_group()
+    retry.add_argument("--force", action="store_true", help="new subject attempt, retain old files")
+    retry.add_argument("--resume-glm", action="store_true", help="retry PPPI on a failed participant's fitted GLM")
     parser.add_argument("--dry-run", action="store_true", help="validate inputs without writing or submitting")
     args = parser.parse_args()
     if args.force and args.stage != "subjects":
         parser.error("--force is only for subjects")
+    if args.resume_glm and (args.stage != "subjects" or not args.subject):
+        parser.error("--resume-glm requires subjects --subject CODE")
     if args.stage == "group":
         if args.subject:
             parser.error("Group inference uses the full eligible cohort")
@@ -213,11 +311,14 @@ def main():
     if args.mode == "worker":
         if not args.subject or args.stage != "subjects" or args.dry_run:
             parser.error("Participant worker requires subjects --subject CODE")
-        run_subject(selected[0], args.force)
+        run_subject(selected[0], args.force, args.resume_glm)
         return
     queue = preflight(selected, args.dry_run)
+    if args.resume_glm and args.dry_run:
+        work, scans = resume_paths(OUTPUT / selected[0], participant(selected[0]))
+        print(f"Resume task GLM: {work}; existing BOLD: {scans}")
     if args.stage == "subjects" and not args.dry_run:
-        launch(args.mode, args.stage, queue, args.force)
+        launch(args.mode, args.stage, queue, args.force, args.resume_glm)
 
 
 if __name__ == "__main__":

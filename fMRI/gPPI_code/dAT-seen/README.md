@@ -30,9 +30,14 @@ export PPPI_DIR="$SPM8_DIR/toolbox/PPPI"
 export GPPI_NJOBS=1
 run="$CODE_PATH/gPPI_code/no_slurm/dAT-seen/run_gppi.sh"
 out="$BIDS_ROOT/derivatives/spm_gppi/dAT-seen"
+```
+
+For an existing failed PPPI pilot, skip the fresh run below and use **Retry PPPI from a fitted GLM**. For a new pilot, preserve the smoothed BOLD images alongside the model for later inspection:
+
+```bash
 bash "$run" preflight --subject SC108
 bash "$run" subjects --subject SC108 --dry-run
-bash "$run" subjects --subject SC108
+GPPI_SCRATCH_ROOT=work bash "$run" subjects --subject SC108
 cat "$out/sub-SC108/current.json"
 ```
 
@@ -41,6 +46,30 @@ Choose another eligible participant if SC108 lacks usable inputs. Before scaling
 1. Inspect `preflight/sub-SC108.json` for trial counts, exclusion reasons and both masks. `--dry-run` only prints the input checks; it does not start MATLAB, submit jobs or write a manifest.
 2. Follow the `work` path in `current.json`. Confirm `glm.log` reports SPM12, and `FFA.log` and `LOC.log` report SPM8 with the intended PPPI installation. This pilot must demonstrate that the local PPPI build can read the SPM12 model. If `contains.m` shadows MATLAB and `dlmwrite` fails, see the [toolbox compatibility discussion](https://www.nitrc.org/forum/forum.php?forum_id=1970&thread_id=10512). The pipeline does not patch installed software.
 3. Check each seed's `requested.mat` and `qc.json` for run order, surviving voxels, fitted columns, rank, residual degrees of freedom, non-estimable terms, actual contrast weights and skipped contrasts. Check the `glm/PPI_*` models against the retained sessions. A completed pilot should have a valid difference image for each usable seed, with opposite signs in the two LOC exports. Review sparse conditions before cohort processing.
+
+## Retry PPPI from a fitted GLM
+
+After fixing the PPPI installation, use the same environment and launcher as the original run. Do this **before** submitting a normal or forced rerun, which would select another attempt.
+
+```bash
+bash "$run" subjects --subject SC108 --resume-glm --dry-run && \
+  /usr/bin/time -v bash "$run" subjects --subject SC108 --resume-glm
+cat "$out/sub-SC108/current.json"
+```
+
+`--resume-glm` is single-participant only and cannot be combined with `--force`. The dry run checks the current failed attempt, input manifest, GLM checkpoint, core model files and retained scan files without changing them. Older pilots without a checkpoint must have a successful SPM12 estimation log, matching MATLAB/SPM12 paths and a saved PPPI request. The worker repeats the checks under the participant lock, archives previous seed outputs and logs under `previous-pppi-*/`, and reruns all available seeds in place. MATLAB checks the task model, beta files, session counts and scan paths before PPPI. There is no automatic fallback to a new GLM.
+
+Resume uses the **original** absolute scan paths even if scratch settings change. Legacy `run-*` directories in the permanent attempt are never cleaned. For local scratch, retry on the same node while the files are still present. If the files are gone or the model inputs changed, use `--force` to start a fresh attempt.
+
+## Scratch and retained model files
+
+Only uncompressed, split and smoothed BOLD images use scratch. The permanent attempt retains the task and PPPI models, beta images, masks, residual variance, regressor files produced by PPPI, seed copies, contrasts, logs and QC. `current.json` records `work`, `scan_root`, `glm_ready` and, after success, `scratch_cleaned`.
+
+- `GPPI_SCRATCH_ROOT`: absolute parent directory for private per-attempt scratch. Defaults to the worker's `SLURM_TMPDIR` if set, otherwise `/tmp`. Use `work` to keep scans permanently in the attempt. Confirm site policy before using local disk.
+- `GPPI_SCRATCH_RESERVE_GIB`: minimum free headroom in whole GiB (default 50 on Wish, 0 for the job's `SLURM_TMPDIR`). Before starting SPM12, the worker estimates peak storage from BOLD headers plus 20% and accounts for concurrent GLMs sharing the same user and scratch root. This is an admission check, not a filesystem quota.
+- `GPPI_KEEP_SCRATCH=1` disables cleanup for that execution. By default (`0`), the worker deletes only its own generated scans after both FFA and LOC pass QC and their exported contrasts are recorded. Failures and missing or excluded seeds retain the scans for inspection. Check the recorded paths and disk usage before retrying or scaling up. System cleanup or SLURM job teardown can still remove temporary files.
+
+After cleanup, group inference, design inspection and contrast maps remain available. Operations that read smoothed time series (including new seed extraction) require a fresh fit. Do not move SPM directories or substitute unrelated scans.
 
 ## Cohort execution
 
@@ -62,7 +91,7 @@ bash "$run" group --dry-run
 bash "$run" group
 ```
 
-All products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for worker output. Rerunning `subjects` reuses completed participants with matching input and code signatures. `subjects --subject SC108 --force` creates a fresh attempt without deleting earlier files. Use it after replacing toolboxes in place. Do not move the work directories: SPM stores absolute paths. Group processing rechecks the eligible cohort and refuses stale, incomplete or failed participants. Scientific exclusions are recorded separately. `group/current.json` points to the last successful group attempt.
+Permanent products are under `derivatives/spm_gppi/dAT-seen/`. See `logs/` for worker output. Rerunning `subjects` reuses completed participants with matching input and code signatures. `subjects --subject SC108 --force` creates a fresh attempt without deleting earlier files. Use it after replacing the GLM toolbox in place. Group processing rechecks the eligible cohort and refuses stale, incomplete or failed participants. Scientific exclusions are recorded separately. `group/current.json` points to the last successful group attempt.
 
 ## Model and interpretation
 
