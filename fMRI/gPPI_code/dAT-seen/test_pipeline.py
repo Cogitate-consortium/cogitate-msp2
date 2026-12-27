@@ -447,12 +447,14 @@ class Group(unittest.TestCase):
                     work = root / sub / "attempt"
                     model = work / "glm" / f"PPI_{seed}_gPPI_300"
                     mask = np.ones_like(x)
+                    mask[3] = 0
                     if seed == "FFA" and sub == "sub-B":
                         mask[0] = 0
+                    contrast = np.where(mask > 0, x, np.nan)
                     save(model / "mask.nii", mask)
-                    save(model / "con.nii", x)
+                    save(model / "con.nii", contrast)
                     path = work / seed / "face_minus_object_con.nii.gz"
-                    save(path, x)
+                    save(path, np.nan_to_num(contrast))
                     pipeline.write_json(path.parent / "qc.json", {
                         "face_object": {"file": str(model / "con.nii")}})
                     inputs[seed].append((sub, path))
@@ -463,13 +465,19 @@ class Group(unittest.TestCase):
                 pipeline.main()
                 launch.assert_not_called()
                 self.assertFalse((root / "group").exists())
-            for seed, expected in (("FFA", 48), ("LOC", 64)):
+            for seed, expected in (("FFA", 32), ("LOC", 48)):
                 group = pipeline.prepare_group(inputs[seed], seed, dry_run=True)
+                self.assertEqual(group.summary["group_mask_voxels"], expected)
                 self.assertEqual(group.summary["intersection_voxels"], expected)
+                self.assertTrue(group.summary["matches_intersection"])
                 self.assertEqual(group.mask.get_fdata()[1, 1, 1], 1)
+            group = pipeline.prepare_group(inputs["FFA"], "FFA")
+            self.assertTrue(np.isnan(group.images[0].get_fdata()[3]).all())
 
             model = root / "sub-A/attempt/glm/PPI_FFA_gPPI_300"
             mask = model / "mask.nii"
+            valid = np.ones_like(x)
+            valid[3] = 0
             save(model.parent / "mask.nii", np.ones_like(x))
             mask.unlink()
             with self.assertRaisesRegex(ValueError, "exactly one PPPI mask"):
@@ -483,11 +491,12 @@ class Group(unittest.TestCase):
             disjoint = np.zeros_like(x)
             disjoint[0] = 1
             save(mask, disjoint)
-            with self.assertRaisesRegex(ValueError, "empty intersection"):
+            save(model / "con.nii", np.where(disjoint > 0, x, np.nan))
+            with self.assertRaisesRegex(ValueError, "empty Nilearn group mask"):
                 pipeline.prepare_group(inputs["FFA"], "FFA")
-            save(mask, np.ones_like(x))
+            save(mask, valid)
             x[1, 1, 1] = np.nan  # This was zero-filled in the participant export.
-            save(model / "con.nii", x)
+            save(model / "con.nii", np.where(valid > 0, x, np.nan))
             with self.assertRaisesRegex(ValueError, "nonfinite"):
                 pipeline.prepare_group(inputs["FFA"], "FFA")
 
@@ -531,7 +540,19 @@ class Group(unittest.TestCase):
             self.assertEqual(common[2, 2, 2], 1)
             np.testing.assert_array_equal(common, counts == 8)
             summary = json.loads((dest / "coverage_summary.json").read_text())
-            self.assertEqual((summary["intersection_voxels"], summary["union_voxels"]), (215, 216))
+            self.assertEqual((summary["group_mask_voxels"], summary["union_voxels"]), (215, 216))
+            self.assertEqual(summary["mask_method"], "msp1_nilearn_default")
+            # Match MSP1's call: original contrasts and no explicit mask.
+            import pandas as pd
+            from nilearn.glm.second_level import non_parametric_inference
+            raw = [json.loads((path.parent / "qc.json").read_text())["face_object"]["file"]
+                   for _, path in inputs]
+            msp1 = non_parametric_inference(
+                raw, design_matrix=pd.DataFrame([1] * len(raw), columns=["intercept"]),
+                n_perm=32, two_sided_test=True, n_jobs=2, threshold=0.001, random_state=0)
+            np.testing.assert_allclose(t, msp1["t"].get_fdata())
+            np.testing.assert_allclose(nib.load(dest / "logp_max_size.nii.gz").get_fdata(),
+                                       msp1["logp_max_size"].get_fdata())
             np.testing.assert_allclose(nib.load(dest / "object_minus_face_exp2_t.nii.gz").get_fdata(), -t)
             p = nib.load(dest / "logp_max_size.nii.gz").get_fdata()
             masked = nib.load(dest / "face_minus_object_t_cluster_fwe05.nii.gz").get_fdata()

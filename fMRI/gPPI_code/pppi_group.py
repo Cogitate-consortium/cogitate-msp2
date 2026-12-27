@@ -1,6 +1,7 @@
-"""Shared group permutation settings and seed-specific Exp2 gPPI coverage."""
+"""Shared group permutation settings and MSP1-style gPPI group masking."""
 import csv
 from dataclasses import dataclass
+import inspect
 import json
 import os
 from pathlib import Path
@@ -77,8 +78,18 @@ def _volume(path, reference):
     return img
 
 
+def automatic_mask(images):
+    """Reproduce the mask non_parametric_inference derives when mask=None, as in MSP1."""
+    from nilearn.image import mean_img
+    from nilearn.maskers import NiftiMasker
+
+    options = {"copy_header": True} if "copy_header" in inspect.signature(mean_img).parameters else {}
+    masker = NiftiMasker().fit(mean_img(images, **options))
+    return np.asarray(masker.mask_img_.dataobj).astype(bool)
+
+
 def prepare_group(inputs, seed, *, dry_run=False):
-    """Validate original estimates before relying on zero-filled participant exports."""
+    """Use the original PPPI contrasts, NaNs included, with Nilearn's default mask."""
     if len(inputs) < 2:
         raise ValueError(f"{seed}: need at least two participants")
     if (len({sub for sub, _ in inputs}) != len(inputs) or
@@ -101,7 +112,9 @@ def prepare_group(inputs, seed, *, dry_run=False):
         inside = mask.astype(bool)
         # Historical exports replaced NaNs by zeros. A genuine zero is valid,
         # but a nonfinite estimate inside a fitted model must not be imputed.
-        original = _volume(raw, reference).get_fdata(dtype=np.float32)[inside]
+        contrast = _volume(raw, reference)
+        data = contrast.get_fdata(dtype=np.float32, caching="unchanged").copy()
+        original = data[inside]
         if not np.isfinite(original).all() or not original.any():
             raise ValueError(f"Empty or nonfinite contrast inside PPPI mask: {raw}")
         values = exported.get_fdata(dtype=np.float32, caching="unchanged")
@@ -109,17 +122,31 @@ def prepare_group(inputs, seed, *, dry_run=False):
             raise ValueError(f"Export does not match PPPI contrast: {path}")
         counts += inside
         sources.append((sub, path, mask_path, raw))
-        if not dry_run:
-            images.append(nib.Nifti1Image(values, reference.affine))
+        # Keep SPM's NaN background. Newer Nilearn rejects .img/.hdr pairs, so
+        # wrap the unchanged values in a NIfTI image.
+        images.append(nib.Nifti1Image(data, contrast.affine))
 
-    common = counts == len(inputs)
-    retained = int(common.sum())
+    try:
+        mask = automatic_mask(images)
+    except ValueError as exc:
+        if "empty" not in str(exc):
+            raise
+        raise ValueError(f"{seed}: empty Nilearn group mask") from exc
+    retained = int(mask.sum())
     if not retained:
-        raise ValueError(f"{seed}: empty intersection of participant PPPI masks")
+        raise ValueError(f"{seed}: empty Nilearn group mask")
+    for (sub, *_), image in zip(sources, images):
+        if not np.isfinite(np.asarray(image.dataobj)[mask]).all():
+            raise ValueError(f"{seed}: nonfinite {sub} estimate inside Nilearn group mask")
     union = int(np.count_nonzero(counts))
-    summary = dict(seed=seed, participants=len(inputs), intersection_voxels=retained,
-                   union_voxels=union, percent_union_lost=100 * (union - retained) / union)
-    print(f"{seed}: {retained}/{union} voxels covered by all {len(inputs)} participants "
-          f"({summary['percent_union_lost']:.2f}% of union excluded)", flush=True)
-    return GroupData(images, nib.Nifti1Image(common.astype(np.uint8), reference.affine),
+    common = counts == len(inputs)
+    summary = dict(seed=seed, participants=len(inputs), mask_method="msp1_nilearn_default",
+                   group_mask_voxels=retained, intersection_voxels=int(common.sum()),
+                   union_voxels=union, matches_intersection=bool(np.array_equal(mask, common)),
+                   percent_union_lost=100 * (union - int((mask & (counts > 0)).sum())) / union)
+    print(f"{seed}: {retained} voxels in the MSP1-style Nilearn group mask for "
+          f"{len(inputs)} participants ({summary['intersection_voxels']}/{union} covered by all)",
+          flush=True)
+    return GroupData([] if dry_run else images,
+                     nib.Nifti1Image(mask.astype(np.uint8), reference.affine),
                      nib.Nifti1Image(counts, reference.affine), summary, sources)

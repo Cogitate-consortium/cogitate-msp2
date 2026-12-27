@@ -382,7 +382,19 @@ class Group(unittest.TestCase):
             self.assertEqual(common[2, 2, 2], 1)
             np.testing.assert_array_equal(common, counts == 8)
             summary = json.loads((dest / "coverage_summary.json").read_text())
-            self.assertEqual((summary["intersection_voxels"], summary["union_voxels"]), (215, 216))
+            self.assertEqual((summary["group_mask_voxels"], summary["union_voxels"]), (215, 216))
+            self.assertEqual(summary["mask_method"], "msp1_nilearn_default")
+            # Match MSP1's call: original contrasts and no explicit mask.
+            import pandas as pd
+            from nilearn.glm.second_level import non_parametric_inference
+            raw = [json.loads((path.parent / "qc.json").read_text())["face_object"]["file"]
+                   for _, path in inputs]
+            msp1 = non_parametric_inference(
+                raw, design_matrix=pd.DataFrame([1] * len(raw), columns=["intercept"]),
+                n_perm=32, two_sided_test=True, n_jobs=1, threshold=0.001, random_state=0)
+            np.testing.assert_allclose(t, msp1["t"].get_fdata())
+            np.testing.assert_allclose(nib.load(dest / "logp_max_size.nii.gz").get_fdata(),
+                                       msp1["logp_max_size"].get_fdata())
             np.testing.assert_allclose(nib.load(dest / "object_minus_face_exp2_t.nii.gz").get_fdata(), -t)
             p = nib.load(dest / "logp_max_size.nii.gz").get_fdata()
             masked = nib.load(dest / "face_minus_object_t_cluster_fwe05.nii.gz").get_fdata()

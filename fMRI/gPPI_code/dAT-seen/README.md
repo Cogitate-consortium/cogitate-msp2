@@ -142,11 +142,13 @@ Keep the same effective worker count and software versions for reproducibility. 
 
 ## Group mask and coverage
 
-`group --dry-run` validates the original PPPI contrasts and masks and reports how many voxels have **100% coverage**, separately for FFA and LOC. Review coverage before running permutations. The [group worker](../pppi_group.py) intersects the masks of all participants included in that seed's test, without resampling, selecting the largest component or adding an anatomical template mask. Nilearn receives this intersection explicitly.
+Group masking follows [MSP1](https://github.com/Cogitate-consortium/cogitate-msp1/blob/e60764df21ab63d39ffa726a0dd38c2b6f1e3e9a/coglib/fmri/gppi/gppi_group_analysis.py#L27-L45). The [group worker](../pppi_group.py) uses the original SPM/PPPI contrast images with their NaN background intact and derives the mask with Nilearn's default procedure: the mean contrast across participants followed by `NiftiMasker`'s background mask. That mask is then supplied to inference, which gives the same result as MSP1's call without a `mask` argument. No anatomical template mask is added.
 
-Keep each attempt's `qc.json`, original contrast and fitted `glm/PPI_<seed>_gPPI_300/mask.nii` (or `mask.img`/`.hdr` or `mask.nii.gz`). The seed ROI and the task GLM mask are not substitutes. A missing, ambiguous, empty or incompatible mask, an invalid in-mask estimate or an empty intersection stops inference. Exported zeros do not determine coverage.
+Because NaNs propagate through the mean, this mask normally retains the voxels estimated in every included participant. `group --dry-run` reports the size of this mask for FFA and LOC before permutations run.
 
-Each seed's group directory contains `group_mask.nii.gz`, `coverage_count.nii.gz` (number of participants covering each voxel), `coverage_summary.json` (intersection, union and percentage of union excluded) and `included.tsv` with the input paths. Rerun the group stage for older unmasked results. The dAT Wish pilot can reuse completed participant fits when the original `cc920421` revision is available in the checkout and its signature matches.
+Keep each attempt's `qc.json`, original contrast and fitted `glm/PPI_<seed>_gPPI_300/mask.nii` (or `mask.img`/`.hdr` or `mask.nii.gz`). The participant masks are used to validate the contrasts and report coverage. A missing, ambiguous, empty or incompatible mask, an invalid in-mask estimate, an empty group mask or a nonfinite estimate inside the group mask stops inference.
+
+Each seed's group directory contains `group_mask.nii.gz` (the mask used for inference), `coverage_count.nii.gz` (number of participants covering each voxel), `coverage_summary.json` (group mask size, intersection, union and whether the group mask equals the intersection) and `included.tsv` with the input paths. Rerun the group stage to apply this masking to existing participant fits. The dAT Wish pilot can reuse completed participant fits when the original `cc920421` revision is available in the checkout and its signature matches.
 
 ## Model and interpretation
 

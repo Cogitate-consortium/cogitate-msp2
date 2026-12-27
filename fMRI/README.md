@@ -390,7 +390,7 @@ Return to the original shell after all participant jobs finish. Keep the same CS
 bash "$run" group --dry-run
 ```
 
-Review the sample size and [mask coverage](gPPI_code/dAT-seen/README.md#group-mask-and-coverage) for each seed. The dry run checks original contrasts and intersects **participant-level PPPI masks** across all included participants, not the seed ROIs or an anatomical template. Resolve failed or stale fits before proceeding. No permutations run during this check.
+Review the sample size and [mask coverage](gPPI_code/dAT-seen/README.md#group-mask-and-coverage) for each seed. As in MSP1, group inference uses the original PPPI contrasts and Nilearn's default mask derived from their mean. The dry run reports the size of that mask. Resolve failed or stale fits before proceeding. No permutations run during this check.
 
 ```bash
 bash "$run" group
@@ -587,7 +587,7 @@ fMRI/
 │   ├── AT-seen-go/          # SPM/PPPI Replay hits
 │   ├── AT-seen-no-go/       # SPM/PPPI Replay correct rejections
 │   ├── no_slurm/            # Wish launchers, defaults and optional dAT pilot
-│   ├── pppi_group.py        # PPPI mask intersections and permutation settings
+│   ├── pppi_group.py        # MSP1-style group mask and permutation settings
 │   ├── pppi_scratch.py      # Scratch space and RAM checks
 │   └── cleanup_failed_scratch.py  # Verified failed-attempt cleanup
 ├── FIR/                     # FIR timecourse models

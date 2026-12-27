@@ -57,7 +57,7 @@ bash "$run" group
 
 Permanent products are under `derivatives/spm_gppi/AT-seen-no-go/`. Group processing refuses stale, incomplete or failed participants.
 
-`group --dry-run` validates the original fitted PPPI masks and contrasts and reports coverage. Nilearn tests only voxels covered by **all included participants** for each seed in this analysis. Keep the fitted `glm/PPI_<seed>_gPPI_300/` directories. Each group test saves `group_mask.nii.gz`, `coverage_count.nii.gz`, `coverage_summary.json` and the input paths in `included.tsv`. See [group mask and coverage](../dAT-seen/README.md#group-mask-and-coverage).
+`group --dry-run` validates the original fitted PPPI masks and contrasts and reports coverage. As in MSP1, inference uses the original PPPI contrasts and Nilearn's default mask for each seed in this analysis. Keep the fitted `glm/PPI_<seed>_gPPI_300/` directories. Each group test saves `group_mask.nii.gz`, `coverage_count.nii.gz`, `coverage_summary.json` and the input paths in `included.tsv`. See [group mask and coverage](../dAT-seen/README.md#group-mask-and-coverage).
 
 ## Model and interpretation
 

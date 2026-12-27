@@ -71,7 +71,7 @@ bash "$pilot" check
 df -h /tmp /dev/shm /wishData
 ```
 
-Look for six completed participants, both seeds, `scratch_cleaned=True`, and face-minus-object weight sums near +1 and −1 even for shorter fits. The final `group --dry-run` validates the original contrasts and reports the two [100% coverage intersections](../../dAT-seen/README.md#group-mask-and-coverage) for the pilot CSV only. Check both sample sizes; a dry run can succeed with exclusions.
+Look for six completed participants, both seeds, `scratch_cleaned=True`, and face-minus-object weight sums near +1 and −1 even for shorter fits. The final `group --dry-run` validates the original contrasts and reports the two [MSP1-style group masks](../../dAT-seen/README.md#group-mask-and-coverage) for the pilot CSV only. Check both sample sizes; a dry run can succeed with exclusions.
 
 If a worker fails, inspect its log before starting a new attempt. Use the [normal launcher](README.md) for an individual retry. `pilot6.sh run` refuses to relaunch participants with checkpoints.
 
