@@ -119,7 +119,7 @@ See **Sample data and demo** below.
 | `{BIDS_ROOT}/derivatives/fmriprep/`            | Preprocessed BOLD/anat (Analysis Pipeline §2)         |
 | `{BIDS_ROOT}/derivatives/freesurfer/`          | FreeSurfer reconstructions from fMRIPrep (§2)         |
 | `{BIDS_ROOT}/derivatives/regressoreventfiles/` | FSL 3-column event files and confounds                |
-| `{BIDS_ROOT}/derivatives/spm_gppi/<analysis>/` | SPM/PPPI preflight, participant fits, QC, logs and Nilearn group maps |
+| `{BIDS_ROOT}/derivatives/spm_gppi/<analysis>/` | SPM/PPPI preflight, participant fits, QC, logs, Nilearn group maps and optional EVC tables |
 | `{BIDS_ROOT}/derivatives/fslFeat/`             | FEAT outputs (`activation/`, `FIR/`, `EVC/`) |
 | `{CODE_PATH}/<pipeline>/fsf_files/`            | Generated FSF design files                            |
 | `{CODE_PATH}/<pipeline>/job_files/`            | SLURM submission markers and logs                     |
@@ -400,6 +400,20 @@ FFA and LOC run sequentially. Nilearn performs a two-sided, intercept-only test 
 
 `group/current.json` points to the last completed group attempt. Review `excluded.json` and `permutations.json` there. Each seed directory contains `included.tsv`, `group_mask.nii.gz`, `coverage_count.nii.gz`, `coverage_summary.json`, `face_minus_object_t.nii.gz`, `logp_max_size.nii.gz` and `face_minus_object_t_cluster_fwe05.nii.gz`.
 
+Optional EVC table, after the participant fits and the EVC masks from §3:
+
+```bash
+python3 "$CODE_PATH/gPPI_code/average_gppi_in_evc.py" --analysis "$analysis" --bids-root "$BIDS_ROOT" --subject-csv "$SUBJECT_CSV"
+```
+
+This writes `gppi_<analysis>_evc_roi_means_con_SYNCHRONY_min_seen.csv` and an inclusion report under `derivatives/spm_gppi/<analysis>/`. FFA uses face minus object. LOC uses object minus face, matching the old preferred-category table.
+
+```bash
+python3 "$CODE_PATH/gPPI_code/stats_evc_table.py" --analysis "$analysis" --bids-root "$BIDS_ROOT"
+```
+
+This tests the FFA, LOC and mean EVC contrast against zero and writes `gppi_<analysis>_evc_roi_con_stats_SYNCHRONY_min_seen.txt` beside the table.
+
 ---
 
 
@@ -589,7 +603,8 @@ fMRI/
 │   ├── no_slurm/            # Wish launchers, defaults and optional dAT pilot
 │   ├── pppi_group.py        # MSP1-style group mask and permutation settings
 │   ├── pppi_scratch.py      # Scratch space and RAM checks
-│   └── cleanup_failed_scratch.py  # Verified failed-attempt cleanup
+│   ├── cleanup_failed_scratch.py  # Verified failed-attempt cleanup
+│   └── average_gppi_in_evc.py     # SPM/PPPI contrast means inside EVC masks
 ├── FIR/                     # FIR timecourse models
 ├── decoding/                # nibetaseries decoding (see decoding/readme.md)
 ├── MNI_standard_space/      # Reference templates

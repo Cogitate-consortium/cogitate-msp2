@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """
-One-sample tests of 2nd-level gPPI EVC ROI mean z-stats vs 0.
+One-sample tests of gPPI EVC ROI means vs 0.
 
-Reads derivatives/gppi/gppi_{analysis}_evc_roi_means_zstat_{filter}.csv
-(from 11 / run_average_gppi_in_evc.sh). Tests FFA, LOC, and the per-subject
-mean of the two seeds. Prints and writes a text report.
+Default input is the SPM/PPPI table
+derivatives/spm_gppi/{analysis}/gppi_{analysis}_evc_roi_means_con_{filter}.csv
+from average_gppi_in_evc.py. FFA_con is face minus object and LOC_con is
+object minus face. The older FSL z-stat table is still accepted when passed
+with --csv, or when that file is the one present under --out-dir.
+
+Tests FFA, LOC, and the per-subject mean of the two seeds. Prints and writes
+a text report.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ import argparse
 import csv
 import math
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,23 +31,61 @@ except ImportError:
     raise SystemExit(1)
 
 
-def _load_zstat(path: Path) -> tuple[list[str], np.ndarray, np.ndarray]:
+CON_COLUMNS = ("FFA_con", "LOC_con")
+ZSTAT_COLUMNS = ("FFA_zstat", "LOC_zstat")
+
+
+def _columns(path: Path) -> tuple[str, str, str]:
+    with path.open(newline="", encoding="utf-8") as fh:
+        names = set(csv.DictReader(fh, delimiter=";").fieldnames or [])
+    if {"sub_code", *CON_COLUMNS}.issubset(names):
+        return "con", *CON_COLUMNS
+    if {"sub_code", *ZSTAT_COLUMNS}.issubset(names):
+        return "zstat", *ZSTAT_COLUMNS
+    raise ValueError(
+        f"expected columns sub_code;FFA_con;LOC_con or "
+        f"sub_code;FFA_zstat;LOC_zstat in {path} (got {sorted(names)})"
+    )
+
+
+def _load_table(path: Path) -> tuple[str, str, str, list[str], np.ndarray, np.ndarray]:
+    kind, ffa_col, loc_col = _columns(path)
     codes: list[str] = []
     ffa: list[float] = []
     loc: list[float] = []
     with path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh, delimiter=";")
-        needed = {"sub_code", "FFA_zstat", "LOC_zstat"}
-        got = set(reader.fieldnames or [])
-        if not needed.issubset(got):
-            raise ValueError(f"expected columns sub_code;FFA_zstat;LOC_zstat in {path} (got {sorted(got)})")
         for row in reader:
+            values = (float(row[ffa_col]), float(row[loc_col]))
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError(f"nonfinite EVC mean for {row['sub_code']} in {path}")
             codes.append(str(row["sub_code"]))
-            ffa.append(float(row["FFA_zstat"]))
-            loc.append(float(row["LOC_zstat"]))
+            ffa.append(values[0])
+            loc.append(values[1])
     if len(codes) < 2:
         raise ValueError(f"need at least 2 rows in {path} (got {len(codes)})")
-    return codes, np.asarray(ffa, dtype=np.float64), np.asarray(loc, dtype=np.float64)
+    return kind, ffa_col, loc_col, codes, np.asarray(ffa, dtype=np.float64), np.asarray(loc, dtype=np.float64)
+
+
+def _resolve_csv(analysis: str, filter_col: str, bids_root: str, out_dir: str, csv_arg: str) -> Path:
+    if csv_arg:
+        return Path(csv_arg)
+    if not bids_root:
+        raise ValueError("--bids-root or --csv is required")
+    bids = Path(bids_root)
+    new_csv = (bids / "derivatives" / "spm_gppi" / analysis
+               / f"gppi_{analysis}_evc_roi_means_con_{filter_col}.csv")
+    legacy_dir = Path(out_dir) if out_dir else bids / "derivatives" / "gppi"
+    legacy_csv = legacy_dir / f"gppi_{analysis}_evc_roi_means_zstat_{filter_col}.csv"
+    # The FSL wrapper passes derivatives/gppi and still expects that table.
+    if (out_dir and legacy_csv.is_file()
+            and Path(out_dir).resolve() == (bids / "derivatives" / "gppi").resolve()):
+        return legacy_csv
+    if new_csv.is_file():
+        return new_csv
+    if legacy_csv.is_file():
+        return legacy_csv
+    raise FileNotFoundError(new_csv)
 
 
 def _describe(x: np.ndarray) -> dict[str, float | int]:
@@ -149,10 +193,10 @@ def _block(name: str, s: dict[str, float | str]) -> list[str]:
 
 def main() -> int:
     p = argparse.ArgumentParser(
-        description="One-sample tests of EVC ROI mean gPPI z-stats vs 0"
+        description="One-sample tests of EVC ROI mean gPPI values vs 0"
     )
     p.add_argument("--analysis", required=True, help="AT-seen-go | AT-seen-no-go | dAT-seen")
-    p.add_argument("--csv", default="", help="zstat table (default: derivatives/gppi/...)")
+    p.add_argument("--csv", default="", help="contrast or z-stat table")
     p.add_argument("--out-dir", default=os.environ.get("GPPI_EVC_OUT_DIR", ""))
     p.add_argument("--bids-root", default=os.environ.get("BIDS_ROOT", ""))
     p.add_argument(
@@ -163,26 +207,28 @@ def main() -> int:
 
     analysis = args.analysis.strip()
     filter_col = args.filter_col.strip() or "SYNCHRONY_min_seen"
-    if args.csv:
-        csv_path = Path(args.csv)
-        out_dir = Path(args.out_dir) if args.out_dir else csv_path.parent
-    else:
-        if not args.bids_root:
-            print("ERROR: --bids-root or --csv is required", file=sys.stderr)
-            return 1
-        out_dir = (
-            Path(args.out_dir)
-            if args.out_dir
-            else Path(args.bids_root) / "derivatives" / "gppi"
-        )
-        csv_path = out_dir / f"gppi_{analysis}_evc_roi_means_zstat_{filter_col}.csv"
-
-    if not csv_path.is_file():
-        print(f"ERROR: zstat table not found: {csv_path}", file=sys.stderr)
-        print("  run bash 11_average_gppi_in_evc.sh (or run_average_gppi_in_evc.sh) first", file=sys.stderr)
+    try:
+        csv_path = _resolve_csv(analysis, filter_col, args.bids_root, args.out_dir, args.csv)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    except FileNotFoundError as exc:
+        print(f"ERROR: EVC table not found: {exc}", file=sys.stderr)
+        print("  run python3 gPPI_code/average_gppi_in_evc.py first", file=sys.stderr)
         return 1
 
-    codes, ffa, loc = _load_zstat(csv_path)
+    if not csv_path.is_file():
+        print(f"ERROR: EVC table not found: {csv_path}", file=sys.stderr)
+        print("  run python3 gPPI_code/average_gppi_in_evc.py first", file=sys.stderr)
+        return 1
+
+    out_dir = Path(args.out_dir) if args.out_dir else csv_path.parent
+    try:
+        kind, ffa_col, loc_col, codes, ffa, loc = _load_table(csv_path)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
     n = len(codes)
     both = 0.5 * (ffa + loc)
     ffa_s = _onesample(ffa)
@@ -190,8 +236,15 @@ def main() -> int:
     both_s = _onesample(both)
 
     stamp = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    if kind == "con":
+        title = "# gPPI EVC ROI mean contrast tests (SPM/PPPI face-object maps inside subject EVC mask)"
+        note = "# FFA_con=face minus object; LOC_con=object minus face"
+    else:
+        title = "# gPPI EVC ROI mean z-stat tests (2nd-level cope4 inside subject EVC mask)"
+        note = "# FFA_zstat and LOC_zstat are preferred minus nonpreferred"
     lines = [
-        "# gPPI EVC ROI mean z-stat tests (2nd-level cope4 inside subject EVC mask)",
+        title,
+        note,
         f"# date={stamp}",
         f"# analysis={analysis}",
         f"# filter={filter_col}",
@@ -200,13 +253,13 @@ def main() -> int:
         f"# tests=one-sample t and Wilcoxon vs 0 on FFA, LOC, and (FFA+LOC)/2",
         "",
     ]
-    lines.extend(_block("FFA_zstat", ffa_s))
-    lines.extend(_block("LOC_zstat", loc_s))
-    lines.extend(_block("(FFA_zstat + LOC_zstat) / 2", both_s))
+    lines.extend(_block(ffa_col, ffa_s))
+    lines.extend(_block(loc_col, loc_s))
+    lines.extend(_block(f"({ffa_col} + {loc_col}) / 2", both_s))
 
     report = "\n".join(lines)
     out_dir.mkdir(parents=True, exist_ok=True)
-    txt_path = out_dir / f"gppi_{analysis}_evc_roi_zstat_stats_{filter_col}.txt"
+    txt_path = out_dir / f"gppi_{analysis}_evc_roi_{kind}_stats_{filter_col}.txt"
     txt_path.write_text(report + "\n", encoding="utf-8")
     print(report)
     print(f">> wrote {txt_path}")
