@@ -144,7 +144,7 @@ Keep the same effective worker count and software versions for reproducibility. 
 
 Group masking follows [MSP1](https://github.com/Cogitate-consortium/cogitate-msp1/blob/e60764df21ab63d39ffa726a0dd38c2b6f1e3e9a/coglib/fmri/gppi/gppi_group_analysis.py#L27-L45). The [group worker](../pppi_group.py) uses the original SPM/PPPI contrast images with their NaN background intact and derives the mask with Nilearn's default procedure: the mean contrast across participants followed by `NiftiMasker`'s background mask. That mask is then supplied to inference, which gives the same result as MSP1's call without a `mask` argument. No anatomical template mask is added.
 
-Because NaNs propagate through the mean, this mask normally retains the voxels estimated in every included participant. `group --dry-run` reports the size of this mask for FFA and LOC before permutations run.
+Because NaNs propagate through the mean, this mask normally retains the voxels estimated in every included participant. `group --dry-run` reports the size of this mask for FFA and LOC before permutations run. For a per-participant list of the percent of the union covered by each fitted mask, run `python3 gPPI_code/report_gppi_coverage.py --bids-root "$BIDS_ROOT" --analysis dAT-seen`.
 
 Keep each attempt's `qc.json`, original contrast and fitted `glm/PPI_<seed>_gPPI_300/mask.nii` (or `mask.img`/`.hdr` or `mask.nii.gz`). The participant masks are used to validate the contrasts and report coverage. A missing, ambiguous, empty or incompatible mask, an invalid in-mask estimate, an empty group mask or a nonfinite estimate inside the group mask stops inference.
 

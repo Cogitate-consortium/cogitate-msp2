@@ -29,7 +29,7 @@ Run pipelines **in the order listed under [Analysis Pipeline](#analysis-pipeline
 
 **Python packages (core pipelines):** `numpy`, `pandas`
 
-**Python packages (gPPI, §6):** `numpy`, `pandas`, `nibabel`, `nilearn` (tested with 0.12.1), `joblib`.
+**Python packages (gPPI, §6):** `numpy`, `pandas`, `scipy`, `nibabel`, `nilearn` (tested with 0.12.1), `joblib`.
 
 **Python packages (decoding, §8):** `scikit-learn`, `scipy`, `nilearn`, `mne`, `matplotlib` — see [decoding/readme.md](decoding/readme.md)
 
@@ -382,6 +382,42 @@ The monitor separates pending participants, workers waiting for scratch, active 
 
 Rerunning `subjects` reuses matching completed fits. For a failed PPPI stage, [check whether the fitted GLM can be resumed](gPPI_code/dAT-seen/README.md#retry-pppi-from-a-fitted-glm) **before** starting a new attempt or [clearing failed scratch](gPPI_code/dAT-seen/README.md#clear-failed-scratch). `bash "$run" cleanup-failed` previews only. Successful fits with both seeds release temporary scans by default.
 
+#### Inspect participant stability and trial counts
+
+After participant fitting, run [the stability audit](gPPI_code/inspect_gppi_stability.py) from `fMRI`. It scans all three analyses, or use `--analysis dAT-seen` for one. No group results, MATLAB, or temporary BOLD scans are needed.
+
+```bash
+python3 gPPI_code/inspect_gppi_stability.py --bids-root "$BIDS_ROOT"
+```
+
+Reports are in `derivatives/spm_gppi/stability_qc/all/` (or the analysis name instead of `all`; override with `--out-dir`). The audit reads each participant's `current.json` and fitted `inputs.json`, not historical attempts. Preflight records supply counts for participants without a fit. Review `status` in `subjects.tsv` first: errors are reported separately from scientific exclusions and cause a nonzero exit. Only assessed fits enter the summaries.
+
+- `subjects.tsv`: one row per analysis, participant and seed. Check `flagged`, its three `high_` indicators, and the run and category with the largest variance inflation factor (VIF).
+- `runs.tsv`: original run numbers, trial counts, exclusion reasons, and per-run face and object PPI estimates summarized by absolute 99th percentiles, VIFs and variance factors. Blank counts mean unavailable, not zero. `min_trials` is the smaller target count: probed seen faces/objects for dAT, hits for go, correct rejections for no-go.
+- `by_trial_count.tsv`: how often runs are flagged at each observed `min_trials`, by analysis and seed. Runs within a participant are not independent.
+- `sensitivity.tsv`: simulated participant contrasts for minimums of 1–10 trials **in each target category per run** (`--max-min-trials`). The audit verifies the original contrast image and variance factor, then averages the retained session differences with equal weights and recomputes the variance factor using the fitted SPM covariance. No remaining runs means no estimate.
+- `thresholds.tsv`: compare `flagged`, `cleared` (still retained), `flagged_lost` (no runs left), `newly_flagged`, and participant and run losses. `under_five_total` counts retained participants below five total trials in either category; this is a warning, not a simulation of PPPI's `MinEvents` checks.
+
+`flagged` is a **review flag**, not an exclusion rule. Defaults are a target PPI VIF ≥ 100 in any retained run (`--vif-limit`), a contrast variance factor ≥ 100 times the baseline median, or a 99th percentile of absolute face-minus-object estimates inside the fitted mask ≥ 10 times the baseline median. `--fold` sets the magnitude multiplier (default 10) and its square sets the variance multiplier. VIF uses the filtered, whitened design; variance factors use `SPM.xX.Bcov` without the voxel residual variance. Medians are separate for each analysis, seed and level (runs vs participant fits) and stay fixed across minimums. `settings.json` records the options.
+
+When an individual EVC mask is available, `evc_mean` uses the preferred-category sign within its overlap with the fitted mask. `high_abs_evc` compares the absolute mean to the same fold multiplier times its baseline median; it does not drive `flagged`. Check `evc_voxels` and `evc_note` for missing coverage.
+
+Compare the smallest minimums that reduce instability while preserving enough participants and runs. These are sensitivity estimates from an unchanged model, not a refit or proof that sparse trials caused every outlier. Confirm a chosen rule by refitting before inference. The audit does not change the pipeline's inclusion rules.
+
+#### Report participant mask coverage
+
+After participant fitting, list how much of each seed's analysis volume every current PPPI mask covers:
+
+```bash
+python3 gPPI_code/report_gppi_coverage.py --bids-root "$BIDS_ROOT"
+```
+
+Use `--analysis dAT-seen` for one analysis. Reports go to `derivatives/spm_gppi/coverage_qc/all/` (or the analysis name; override with `--out-dir`). The script reads each participant's `current.json` and fitted `glm/PPI_<seed>_gPPI_300/mask.*`, not historical attempts.
+
+`percent_union` is 100 × this participant's mask voxels / voxels covered by at least one assessed participant for that analysis and seed. The printed list is sorted from the smallest coverage. `unique_loss` is the number of union voxels that only this participant fails to cover; dropping that participant would add those voxels to the intersection. `percent_intersection` is 100 when the participant contains the current intersection. Review `status` in `participants.tsv` first: errors cause a nonzero exit. `summary.tsv` has the union, intersection and intersection percent of the union for each analysis and seed.
+
+This report does not change inclusion or group masking.
+
 #### Group validation and inference
 
 Return to the original shell after all participant jobs finish. Keep the same CSV, code and tool paths.
@@ -603,6 +639,8 @@ fMRI/
 │   ├── no_slurm/            # Wish launchers, defaults and optional dAT pilot
 │   ├── pppi_group.py        # MSP1-style group mask and permutation settings
 │   ├── pppi_scratch.py      # Scratch space and RAM checks
+│   ├── inspect_gppi_stability.py  # Participant and run QC, trial minimums
+│   ├── report_gppi_coverage.py    # Per-participant PPPI mask coverage
 │   ├── cleanup_failed_scratch.py  # Verified failed-attempt cleanup
 │   └── average_gppi_in_evc.py     # SPM/PPPI contrast means inside EVC masks
 ├── FIR/                     # FIR timecourse models
