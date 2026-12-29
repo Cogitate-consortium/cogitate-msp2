@@ -384,7 +384,7 @@ Rerunning `subjects` reuses matching completed fits. For a failed PPPI stage, [c
 
 #### Inspect participant stability and trial counts
 
-After participant fitting, run [the stability audit](gPPI_code/inspect_gppi_stability.py) from `fMRI`. It scans all three analyses, or use `--analysis dAT-seen` for one. No group results, MATLAB, or temporary BOLD scans are needed.
+After participant fitting, run [the stability audit](gPPI_code/inspect_gppi_stability.py) from `fMRI`. It scans all three analyses, or use `--analysis dAT-seen` for one. No group results, MATLAB, or temporary BOLD scans are needed. Participant fits are inspected with 10 parallel workers; override with `--n-jobs`.
 
 ```bash
 python3 gPPI_code/inspect_gppi_stability.py --bids-root "$BIDS_ROOT"

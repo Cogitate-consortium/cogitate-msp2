@@ -5,6 +5,7 @@ The simulations reweight the fitted session betas and their covariance. They
 do not refit SPM, change inclusion, or use group significance to choose a cutoff.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 import os
 from pathlib import Path
@@ -179,50 +180,82 @@ def inspect_seed(work, seed, analysis, counts, evc_path, max_min):
     return scenarios
 
 
-def collect(root, analysis, evc_root, max_min):
-    """Use only the attempt pointed to by current.json. Keep missing fits visible."""
+def inspect_participant(folder, subject, analysis, evc_root, max_min):
+    """Inspect one current participant fit. Safe to call from a worker process."""
+    directory = folder / subject
+    current = directory / "current.json"
+    key = dict(analysis=analysis, subject=subject)
+    runs, scenarios, skipped = [], [], []
+    try:
+        state = read_json(current) if current.exists() else {}
+        if state:
+            work = directory / Path(state["work"]).name
+            key["attempt"] = work.name
+            manifest = read_json(work / "inputs.json")
+        else:
+            manifest = read_json(folder / "preflight" / f"{subject}.json")
+        counts = trial_counts(manifest, analysis, subject)
+    except INPUT_ERRORS as exc:
+        skipped.extend(dict(**key, seed=s, status="error", reason=str(exc)) for s in SEEDS)
+        return runs, scenarios, skipped
+    for seed in SEEDS:
+        info = dict(**key, seed=seed)
+        rows = [dict(**info, **r) for r in counts]
+        excluded = state.get("excluded", {}).get(seed) or manifest.get("seed_errors", {}).get(seed)
+        if not manifest["runs"] or excluded:
+            skipped.append(dict(**info, status="excluded", reason=excluded or "No usable runs"))
+            runs.extend(rows)
+            continue
+        try:
+            if state.get("status") != "complete" or seed not in state["images"]:
+                raise ValueError(f"Fit not complete: {state.get('status', 'missing')}")
+            evc = evc_root / subject / f"{subject}{EVC_MASK_SUFFIX}"
+            results = inspect_seed(work, seed, analysis, rows, evc, max_min)
+            scenarios.extend(dict(**info, **r) for r in results)
+        except INPUT_ERRORS as exc:
+            skipped.append(dict(**info, status="error", reason=str(exc)))
+            # Do not let a partially read or inconsistent fit set the reference.
+            rows = [dict(**info, **r) for r in counts]
+        runs.extend(rows)
+    return runs, scenarios, skipped
+
+
+def collect_jobs(root, analysis):
     folder = root / analysis
     subjects = {p.name for p in folder.glob("sub-*") if p.is_dir()}
     subjects.update(p.stem for p in (folder / "preflight").glob("sub-*.json"))
     if not subjects:
         raise ValueError(f"No participants or preflight files in {folder}")
+    return [(folder, subject, analysis) for subject in sorted(subjects)]
+
+
+def run_jobs(jobs, evc_root, max_min, n_jobs):
+    """Inspect participants with up to n_jobs processes. Output order stays sorted."""
+    n_jobs = min(n_jobs, len(jobs)) if jobs else 1
+    results = [None] * len(jobs)
+    if n_jobs == 1:
+        for i, (folder, subject, analysis) in enumerate(jobs):
+            results[i] = inspect_participant(folder, subject, analysis, evc_root, max_min)
+            print(f"{analysis} {subject}", flush=True)
+        return results
+    with ProcessPoolExecutor(max_workers=n_jobs) as pool:
+        pending = {pool.submit(inspect_participant, folder, subject, analysis, evc_root, max_min): i
+                   for i, (folder, subject, analysis) in enumerate(jobs)}
+        for future in as_completed(pending):
+            i = pending[future]
+            results[i] = future.result()
+            print(f"{jobs[i][2]} {jobs[i][1]}", flush=True)
+    return results
+
+
+def collect(root, analysis, evc_root, max_min, n_jobs=1):
+    """Use only the attempt pointed to by current.json. Keep missing fits visible."""
+    jobs = collect_jobs(root, analysis)
     runs, scenarios, skipped = [], [], []
-    for subject in sorted(subjects):
-        directory = folder / subject
-        current = directory / "current.json"
-        key = dict(analysis=analysis, subject=subject)
-        try:
-            state = read_json(current) if current.exists() else {}
-            if state:
-                work = directory / Path(state["work"]).name
-                key["attempt"] = work.name
-                manifest = read_json(work / "inputs.json")
-            else:
-                manifest = read_json(folder / "preflight" / f"{subject}.json")
-            counts = trial_counts(manifest, analysis, subject)
-        except INPUT_ERRORS as exc:
-            skipped.extend(dict(**key, seed=s, status="error", reason=str(exc)) for s in SEEDS)
-            continue
-        for seed in SEEDS:
-            info = dict(**key, seed=seed)
-            rows = [dict(**info, **r) for r in counts]
-            excluded = state.get("excluded", {}).get(seed) or manifest.get("seed_errors", {}).get(seed)
-            if not manifest["runs"] or excluded:
-                skipped.append(dict(**info, status="excluded", reason=excluded or "No usable runs"))
-                runs.extend(rows)
-                continue
-            try:
-                if state.get("status") != "complete" or seed not in state["images"]:
-                    raise ValueError(f"Fit not complete: {state.get('status', 'missing')}")
-                evc = evc_root / subject / f"{subject}{EVC_MASK_SUFFIX}"
-                results = inspect_seed(work, seed, analysis, rows, evc, max_min)
-                scenarios.extend(dict(**info, **r) for r in results)
-            except INPUT_ERRORS as exc:
-                skipped.append(dict(**info, status="error", reason=str(exc)))
-                # Do not let a partially read or inconsistent fit set the reference.
-                rows = [dict(**info, **r) for r in counts]
-            runs.extend(rows)
-        print(f"{analysis} {subject}", flush=True)
+    for r, s, errors in run_jobs(jobs, evc_root, max_min, n_jobs):
+        runs.extend(r)
+        scenarios.extend(s)
+        skipped.extend(errors)
     return runs, scenarios, skipped
 
 
@@ -289,21 +322,27 @@ def main(argv=None):
     parser.add_argument("--max-min-trials", type=int, default=10)
     parser.add_argument("--vif-limit", type=float, default=100.)
     parser.add_argument("--fold", type=float, default=10., help="Map magnitude and design SE screen")
+    parser.add_argument("--n-jobs", type=int, default=10, help="Parallel participant workers")
     args = parser.parse_args(argv)
-    if args.max_min_trials < 1 or not all(np.isfinite(x) and x > 1 for x in (args.vif_limit, args.fold)):
-        parser.error("Trial maximum must be positive; VIF limit and fold must exceed 1")
+    if args.max_min_trials < 1 or args.n_jobs < 1 or not all(
+            np.isfinite(x) and x > 1 for x in (args.vif_limit, args.fold)):
+        parser.error("Trial maximum and workers must be positive; VIF limit and fold must exceed 1")
     deriv = args.bids_root / "derivatives"
     root = deriv / "spm_gppi"
     out = args.out_dir or root / "stability_qc" / (args.analysis or "all")
     runs, scenarios, skipped = [], [], []
+    jobs = []
     for analysis in ([args.analysis] if args.analysis else TARGETS):
         try:
-            r, s, errors = collect(root, analysis, deriv / "evc_rois", args.max_min_trials)
-            runs.extend(r)
-            scenarios.extend(s)
-            skipped.extend(errors)
+            jobs.extend(collect_jobs(root, analysis))
         except (OSError, ValueError) as exc:
             skipped.append(dict(analysis=analysis, subject="", seed="", status="error", reason=str(exc)))
+    print(f"Inspecting {len(jobs)} participants with {min(args.n_jobs, max(len(jobs), 1))} workers",
+          flush=True)
+    for r, s, errors in run_jobs(jobs, deriv / "evc_rois", args.max_min_trials, args.n_jobs):
+        runs.extend(r)
+        scenarios.extend(s)
+        skipped.extend(errors)
     out.mkdir(parents=True, exist_ok=True)
     runs, scenarios = pd.DataFrame(runs), pd.DataFrame(scenarios)
     if not scenarios.empty:

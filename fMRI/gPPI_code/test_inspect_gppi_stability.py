@@ -132,6 +132,18 @@ class Stability(unittest.TestCase):
         self.assertEqual(set(self.table("thresholds").seed), {"LOC"})
         self.assertTrue(self.table("runs").query("seed == 'FFA'").flagged.isna().all())
 
+    def test_parallel_matches_serial(self):
+        self.fit("AT-seen-go", "sub-A", True)
+        self.fit("AT-seen-go", "sub-B", False)
+        serial = self.bids / "serial"
+        self.assertEqual(self.invoke("--analysis", "AT-seen-go", "--n-jobs", "1",
+                                     "--out-dir", str(serial)), 0)
+        self.assertEqual(self.invoke("--analysis", "AT-seen-go", "--n-jobs", "2"), 0)
+        for name in ("subjects", "runs", "sensitivity", "thresholds", "by_trial_count"):
+            left = pd.read_csv(serial / f"{name}.tsv", sep="\t")
+            right = self.table(name)
+            pd.testing.assert_frame_equal(left, right, check_dtype=False)
+
 
 if __name__ == "__main__":
     unittest.main()
