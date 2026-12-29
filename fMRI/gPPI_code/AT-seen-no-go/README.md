@@ -9,7 +9,7 @@ Set `CODE_PATH` to the checkout's `fMRI` directory, `BIDS_ROOT` to the BIDS data
 For each `SYNCHRONY_min_seen=TRUE` participant, [preflight](dat_inputs.py) checks ses-V2, task-Replay runs 1–4:
 
 - Unsmoothed 4D `space-MNI152NLin2009cAsym_desc-preproc_bold.nii.gz` in `derivatives/fmriprep/sub-*/ses-V2/func`.
-- [Extracted event files](../../logfiles_and_checks/exp2_fMRI_logfile_extraction_and_checks.py) under `derivatives/regressoreventfiles/sub-*/ses-V2/`: both `Left_EV.txt` and `Right_EV.txt` for every Replay family below. No need to run FSL step 01. A zero-weight placeholder means no event; a missing file is a run exclusion.
+- [Extracted event files](../../logfiles_and_checks/exp2_fMRI_logfile_extraction_and_checks.py) under `derivatives/regressoreventfiles/sub-*/ses-V2/`: both `Left_EV.txt` and `Right_EV.txt` for every Replay family below. No need to run FSL step 01. A zero-weight placeholder means no event; a missing file is a run exclusion. A run is retained only if side-pooled CorrectrejectFace and CorrectrejectObject each have at least four real events.
 - `confound_event_files/*_confounds.txt` from [the shared generator](../../glm/01_create_confound_regressor_ev_file.py): 24 motion terms, CSF and white matter, **no eye regressors**. The headerless file is checked for 26 finite columns and one row per retained scan.
 - Bilateral Experiment 1 `face_FFA` and `object_LOC` masks in `derivatives/gppi_seeds/sub-*/`. 3D and MSP1 single-volume 4D masks are accepted without resampling. A missing or mismatched mask excludes only that seed.
 
@@ -61,9 +61,9 @@ Permanent products are under `derivatives/spm_gppi/AT-seen-no-go/`. Group proces
 
 ## Model and interpretation
 
-- [SPM12](dat_glm.m): retain every Replay run that has both face and object **correct rejections**, even if fewer than four. Split retained scans, smooth once at 5 mm FWHM and fit one participant GLM with one session per run. TR 1.5 s, microtime 16/8, canonical HRF without derivatives, high-pass 128 s, AR(1). Discard three BOLD volumes; do not subtract 4.5 s again.
+- [SPM12](dat_glm.m): retain every Replay run with at least four face **correct rejections** and four object **correct rejections**. Split retained scans, smooth once at 5 mm FWHM and fit one participant GLM with one session per run. TR 1.5 s, microtime 16/8, canonical HRF without derivatives, high-pass 128 s, AR(1). Discard three BOLD volumes; do not subtract 4.5 s again.
 - [SPM8/PPPI](dat_pppi.m): first eigenvariate (`P.extract = 'eig'`) without contrast-based adjustment (`P.contrast = 0`), matching [MSP1](https://github.com/Cogitate-consortium/cogitate-msp1/blob/e60764df21ab63d39ffa726a0dd38c2b6f1e3e9a/coglib/fmri/gppi/gppi_analysis_combined.m#L59-L107). Pool sides and fit a main effect and PPI for each observed Replay family: hit face/object, correct rejection of a face/object, miss face/object, false alarm to a face/object/blank. Omit absent events per session and use the leading `'0'` task flag when conditions vary.
-- Request unweighted T contrasts for CorrectrejectFace, CorrectrejectObject and **CorrectrejectFace minus CorrectrejectObject for both seeds** with `MinEvents = 5`. [Fit checks](dat_check_fit.m) require equal contributions across retained sessions. A missing primary contrast blocks pooling.
+- Request unweighted T contrasts for CorrectrejectFace, CorrectrejectObject and **CorrectrejectFace minus CorrectrejectObject for both seeds** with `MinEvents = 5`. This is a toolbox contrast setting, separate from the four-trial run filter. [Fit checks](dat_check_fit.m) require equal contributions across retained sessions. A missing primary contrast blocks pooling.
 - [Group analysis](dat_group.py): one `face_minus_object_con.nii.gz` per participant per seed from the correct-rejection difference. Intercept-only, two-sided Nilearn inference with 5,000 permutations, random state 0, cluster-forming p = 0.001 and maximum cluster-size FWE p < 0.05. LOC also has `object_minus_face_exp2_*` sign-flipped copies, not a second test.
 
 Run `python3 gPPI_code/AT-seen-no-go/test_pipeline.py -v` from `fMRI` for synthetic tests. These do not replace a MATLAB Replay pilot.

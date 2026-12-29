@@ -30,6 +30,7 @@ TASKS = (
     "FalsealarmFace", "FalsealarmObject", "FalsealarmNone",
 )
 SEEDS = {"FFA": "face_FFA", "LOC": "object_LOC"}
+MIN_TRIALS = 4
 
 
 def subjects(path=SUBJECT_CSV):
@@ -108,8 +109,8 @@ def participant(sub):
             events = {t: pooled_events(ev_dir, prefix, t, TR * scans) for t in TASKS}
             counts = {t: len(e["onset"]) for t, e in events.items()}
             result["counts"][str(number)] = counts
-            if not all(counts[t] for t in (FACE, OBJECT)):
-                raise ValueError("Missing real correct-rejection face or object trials")
+            if any(counts[t] < MIN_TRIALS for t in (FACE, OBJECT)):
+                raise ValueError("Need at least 4 correct-rejection face and object trials")
             # glm/01_create_confound_regressor_ev_file.py already removed the dummies.
             matrix = np.loadtxt(conf, ndmin=2)
             if matrix.shape != (scans, 26) or not np.isfinite(matrix).all():

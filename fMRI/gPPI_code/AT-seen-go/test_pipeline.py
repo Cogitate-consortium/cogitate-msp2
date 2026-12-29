@@ -57,8 +57,15 @@ class Inputs(unittest.TestCase):
             mask = np.ones((4, 4, 4))
             mask[1, 2, 3] = 0
             save(self.masks[seed], mask[..., None] if seed == "FFA" else mask)
+        self.face_left = "6 0.25 1\n12 0.25 1\n18 0.25 1\n"
+        self.object_left = "6 0.25 1\n12 0.25 1\n18 0.25 1\n24 0.25 1\n"
         for name in data.TASKS:
-            self.event(name).write_text("6 0.25 1\n" if name in (data.FACE, data.OBJECT) else "0 0 0\n")
+            if name == data.FACE:
+                self.event(name).write_text(self.face_left)
+            elif name == data.OBJECT:
+                self.event(name).write_text(self.object_left)
+            else:
+                self.event(name).write_text("0 0 0\n")
             self.event(name, "Right").write_text("0 0 0\n")
         self.event(data.FACE, "Right").write_text("1.5 0.25 1\n")
 
@@ -73,7 +80,9 @@ class Inputs(unittest.TestCase):
         self.assertEqual(len(record["runs"]), 1)
         run = record["runs"][0]
         self.assertEqual((run["number"], run["scans"]), (2, 40))
-        self.assertEqual(run["events"][data.FACE]["onset"], [1.5, 6])
+        self.assertEqual(data.MIN_TRIALS, 4)
+        self.assertEqual(run["events"][data.FACE]["onset"], [1.5, 6, 12, 18])
+        self.assertEqual(record["counts"]["2"][data.OBJECT], 4)
         self.assertEqual(len(record["counts"]["2"]), 9)
         self.assertEqual(record["counts"]["2"]["CorrectrejectFace"], 0)
         self.assertEqual(record["counts"]["2"]["FalsealarmNone"], 0)
@@ -110,8 +119,10 @@ class Inputs(unittest.TestCase):
         self.assertIn("26 finite", data.participant(self.sub)["excluded"]["2"])
         np.savetxt(self.conf, np.ones((37, 26)))
         self.assertIn("40 x 26", data.participant(self.sub)["excluded"]["2"])
+        self.event(data.OBJECT).write_text("6 0.25 1\n12 0.25 1\n18 0.25 1\n")
+        self.assertIn("at least 4", data.participant(self.sub)["excluded"]["2"])
         self.event(data.OBJECT).write_text("0 0 0\n")
-        self.assertIn("hit-face or hit-object", data.participant(self.sub)["excluded"]["2"])
+        self.assertIn("at least 4", data.participant(self.sub)["excluded"]["2"])
         self.event("FalsealarmNone").unlink()
         self.assertIn("FalsealarmNoneLeft", data.participant(self.sub)["excluded"]["2"])
         self.csv.write_text("sub_code;SYNCHRONY_min_seen\nSC001;TRUE\nSC001;TRUE\n")
@@ -255,10 +266,10 @@ class Inputs(unittest.TestCase):
             with patch.object(pipeline, "glm_signature", return_value="stale"):
                 with self.assertRaisesRegex(RuntimeError, "GLM changed"):
                     pipeline.run_subject(self.sub, False, resume_glm=True)
-            self.event(data.FACE).write_text("5 0.25 1\n")
+            self.event(data.FACE).write_text("5 0.25 1\n12 0.25 1\n18 0.25 1\n")
             with self.assertRaisesRegex(RuntimeError, "inputs changed"):
                 pipeline.run_subject(self.sub, False, resume_glm=True)
-            self.event(data.FACE).write_text("6 0.25 1\n")
+            self.event(data.FACE).write_text(self.face_left)
             volume = scans / "run-2/svol_00002.nii"
             volume.unlink()
             with self.assertRaisesRegex(RuntimeError, "Missing or truncated"):

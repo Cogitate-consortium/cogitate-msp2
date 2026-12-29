@@ -362,7 +362,7 @@ set -o pipefail
 bash "$run" preflight | tee "$HOME/gppi_${analysis}_preflight.log"
 ```
 
-Review `preflight/sub-*.json` under the analysis output directory for retained runs, trial counts, excluded runs and seed errors. Each retained run needs real events in both target categories and valid timing. Missing or incompatible masks exclude the affected seed. Participants with no usable runs or no usable seeds are not queued. The number of preflight records is **not** the group sample size.
+Review `preflight/sub-*.json` under the analysis output directory for retained runs, trial counts, excluded runs and seed errors. Each retained run needs at least four trials in both target categories and valid timing. Missing or incompatible masks exclude the affected seed. Participants with no usable runs or no usable seeds are not queued. The number of preflight records is **not** the group sample size.
 
 ```bash
 bash "$run" subjects
