@@ -390,7 +390,7 @@ After participant fitting, run [the stability audit](gPPI_code/inspect_gppi_stab
 python3 gPPI_code/inspect_gppi_stability.py --bids-root "$BIDS_ROOT"
 ```
 
-Reports are in `derivatives/spm_gppi/stability_qc/all/` (or the analysis name instead of `all`; override with `--out-dir`). The audit reads each participant's `current.json` and fitted `inputs.json`, not historical attempts. Preflight records supply counts for participants without a fit. Review `status` in `subjects.tsv` first: errors are reported separately from scientific exclusions and cause a nonzero exit. Only assessed fits enter the summaries.
+Reports are in `derivatives/spm_gppi/stability_qc/all/` (or the analysis name instead of `all`; override with `--out-dir`). The audit uses the current `preflight/sub-*.json` record when it exists. Participants with no usable runs or seeds stay excluded even if an older `current.json` remains. A completed fit is assessed only when its `inputs.json` matches that preflight record; otherwise the status is an error. Preflight records supply counts for participants without a fit. Review `status` in `subjects.tsv` first: errors are reported separately from scientific exclusions and cause a nonzero exit. Only assessed fits enter the summaries.
 
 - `subjects.tsv`: one row per analysis, participant and seed. Check `flagged`, its three `high_` indicators, and the run and category with the largest variance inflation factor (VIF).
 - `runs.tsv`: original run numbers, trial counts, exclusion reasons, and per-run face and object PPI estimates summarized by absolute 99th percentiles, VIFs and variance factors. Blank counts mean unavailable, not zero. `min_trials` is the smaller target count: probed seen faces/objects for dAT, hits for go, correct rejections for no-go.
@@ -412,7 +412,7 @@ After participant fitting, list how much of each seed's analysis volume every cu
 python3 gPPI_code/report_gppi_coverage.py --bids-root "$BIDS_ROOT"
 ```
 
-Use `--analysis dAT-seen` for one analysis. Reports go to `derivatives/spm_gppi/coverage_qc/all/` (or the analysis name; override with `--out-dir`). The script reads each participant's `current.json` and fitted `glm/PPI_<seed>_gPPI_300/mask.*`, not historical attempts.
+Use `--analysis dAT-seen` for one analysis. Reports go to `derivatives/spm_gppi/coverage_qc/all/` (or the analysis name; override with `--out-dir`). The script uses the current preflight record and the matching fitted `glm/PPI_<seed>_gPPI_300/mask.*`. Participants who are no longer eligible stay excluded even if an older `current.json` remains. A fit whose `inputs.json` differs from preflight is an error.
 
 `percent_union` is 100 × this participant's mask voxels / voxels covered by at least one assessed participant for that analysis and seed. The printed list is sorted from the smallest coverage. `unique_loss` is the number of union voxels that only this participant fails to cover; dropping that participant would add those voxels to the intersection. `percent_intersection` is 100 when the participant contains the current intersection. Review `status` in `participants.tsv` first: errors cause a nonzero exit. `summary.tsv` has the union, intersection and intersection percent of the union for each analysis and seed.
 
@@ -442,7 +442,7 @@ Optional EVC table, after the participant fits and the EVC masks from §3:
 python3 "$CODE_PATH/gPPI_code/average_gppi_in_evc.py" --analysis "$analysis" --bids-root "$BIDS_ROOT" --subject-csv "$SUBJECT_CSV"
 ```
 
-This writes `gppi_<analysis>_evc_roi_means_con_SYNCHRONY_min_seen.csv` and an inclusion report under `derivatives/spm_gppi/<analysis>/`. FFA uses face minus object. LOC uses object minus face, matching the old preferred-category table.
+This writes `gppi_<analysis>_evc_roi_means_con_SYNCHRONY_min_seen.csv` and an inclusion report under `derivatives/spm_gppi/<analysis>/`. FFA uses face minus object. LOC uses object minus face, matching the old preferred-category table. Rerun preflight after an inclusion change: participants with no usable runs or seeds, or with a fit that no longer matches preflight, are excluded from the table.
 
 ```bash
 python3 "$CODE_PATH/gPPI_code/stats_evc_table.py" --analysis "$analysis" --bids-root "$BIDS_ROOT"

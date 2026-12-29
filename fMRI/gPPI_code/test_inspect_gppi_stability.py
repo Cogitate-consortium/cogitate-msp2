@@ -87,6 +87,30 @@ class Stability(unittest.TestCase):
     def table(self, name):
         return pd.read_csv(self.out / f"{name}.tsv", sep="\t")
 
+    def test_preflight_exclusions_preserve_counts_and_discard_stale_sessions(self):
+        analysis = "dAT-seen"
+        self.fit(analysis, "sub-A", False)
+        self.fit(analysis, "sub-B")
+        work = self.fit(analysis, "sub-C")
+        preflight = self.root / analysis / "preflight"
+        write_json(preflight / "sub-B.json", dict(
+            subject="sub-B", runs=[], excluded={"2": "below cutoff"},
+            counts={"2": {"probedSeenFace": 3, "probedSeenObject": 7}}))
+        changed = audit.read_json(work / "inputs.json")
+        changed["runs"].pop()
+        write_json(preflight / "sub-C.json", changed)
+
+        self.assertEqual(self.invoke("--analysis", analysis, "--n-jobs", "2"), 1)
+        subjects = self.table("subjects")
+        self.assertEqual(subjects.query("subject == 'sub-B'").status.tolist(), ["excluded"] * 2)
+        stale = subjects.query("subject == 'sub-C'")
+        self.assertEqual(stale.status.tolist(), ["error"] * 2)
+        self.assertTrue(stale.reason.str.contains("Stale fit").all())
+        runs = self.table("runs").query("subject == 'sub-B'")
+        self.assertFalse(runs.retained.any())
+        self.assertEqual(runs.query("run == 2").min_trials.tolist(), [3, 3])
+        self.assertEqual(set(self.table("sensitivity").subject), {"sub-A"})
+
     def test_all_analyses_recontrast_and_thresholds(self):
         for analysis in audit.TARGETS:
             self.fit(analysis)

@@ -55,6 +55,27 @@ class Coverage(unittest.TestCase):
         with (self.out / f"{name}.tsv").open(encoding="utf-8") as fh:
             return list(csv_rows(fh))
 
+    def test_preflight_blocks_old_masks_from_coverage(self):
+        analysis = "AT-seen-no-go"
+        preflight = self.root / analysis / "preflight"
+        for sub in ("sub-A", "sub-B", "sub-C", "sub-D"):
+            mask = np.array([1, int(sub != "sub-A")]).reshape(2, 1, 1)
+            self.fit(analysis, sub, {"FFA": mask, "LOC": mask})
+        write_json(preflight / "sub-A.json", dict(subject="sub-A", analysis=analysis, runs=[{"number": 1}]))
+        write_json(preflight / "sub-B.json", dict(subject="sub-B", runs=[]))
+        write_json(preflight / "sub-C.json", dict(subject="sub-C", runs=[{"number": 1}], seeds={}))
+        write_json(preflight / "sub-D.json", dict(subject="sub-D", analysis=analysis, runs=[{"number": 3}]))
+
+        code, _ = self.invoke("--analysis", analysis)
+        self.assertEqual(code, 1)
+        for row in self.table("summary"):
+            self.assertEqual((row["assessed"], row["excluded"], row["errors"]), ("1", "2", "1"))
+            self.assertEqual(row["union_voxels"], "1")
+        rows = self.table("participants")
+        self.assertEqual([r["status"] for r in rows if r["subject"] == "sub-B"], ["excluded"] * 2)
+        self.assertEqual([r["reason"] for r in rows if r["subject"] == "sub-C"], ["No usable seeds"] * 2)
+        self.assertEqual([r["status"] for r in rows if r["subject"] == "sub-D"], ["error"] * 2)
+
     def test_percent_union_and_unique_loss(self):
         # 4-voxel volume. Union = 3 voxels. Intersection = 1 voxel.
         # A covers all 3 union voxels. B misses voxel 2 only. C misses voxel 3 only.

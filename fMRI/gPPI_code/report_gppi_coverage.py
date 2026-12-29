@@ -7,7 +7,6 @@ at least one assessed mask. Group inference normally keeps the intersection.
 """
 import argparse
 import csv
-import json
 import os
 from pathlib import Path
 import sys
@@ -17,8 +16,10 @@ import numpy as np
 
 if __package__:
     from .average_gppi_in_evc import SEEDS, load_volume, same_grid
+    from .pppi_checkpoint import read_report_fit, report_exclusion
 else:
     from average_gppi_in_evc import SEEDS, load_volume, same_grid
+    from pppi_checkpoint import read_report_fit, report_exclusion
 
 
 ANALYSES = ("dAT-seen", "AT-seen-go", "AT-seen-no-go")
@@ -39,21 +40,6 @@ PERCENT_FIELDS = ("percent_union", "percent_intersection",
                   "min_percent_union", "median_percent_union")
 
 
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def resolve_work(directory, state):
-    """Wish records an absolute attempt path; local copies keep only the name."""
-    recorded = Path(state["work"])
-    local = directory / recorded.name
-    if local.is_dir():
-        return local
-    if recorded.is_dir():
-        return recorded
-    raise ValueError(f"Missing attempt directory {recorded.name}")
-
-
 def model_mask(work, seed):
     model = work / "glm" / f"PPI_{seed}_gPPI_300"
     masks = [model / name for name in ("mask.nii", "mask.img", "mask.nii.gz")
@@ -68,7 +54,7 @@ def model_mask(work, seed):
 
 
 def collect(root, analysis):
-    """Use only the attempt pointed to by current.json. Keep missing fits visible."""
+    """Use the current preflight and matching fit. Keep missing fits visible."""
     folder = root / analysis
     subjects = {p.name for p in folder.glob("sub-*") if p.is_dir()}
     subjects.update(p.stem for p in (folder / "preflight").glob("sub-*.json"))
@@ -76,27 +62,18 @@ def collect(root, analysis):
         raise ValueError(f"No participants or preflight files in {folder}")
     rows, masks = [], {seed: [] for seed in SEEDS}
     for subject in sorted(subjects):
-        directory = folder / subject
-        current = directory / "current.json"
         try:
-            state = read_json(current) if current.exists() else {}
-            if state:
-                work = resolve_work(directory, state)
-                attempt = work.name
-                manifest = read_json(work / "inputs.json") if (work / "inputs.json").is_file() else {}
-            else:
-                work, attempt = None, ""
-                manifest = read_json(folder / "preflight" / f"{subject}.json")
+            state, work, manifest = read_report_fit(folder, subject)
+            attempt = work.name if work is not None else ""
         except INPUT_ERRORS as exc:
             rows.extend(dict(analysis=analysis, seed=seed, subject=subject, attempt="",
                              status="error", reason=str(exc)) for seed in SEEDS)
             continue
         for seed in SEEDS:
             row = dict(analysis=analysis, seed=seed, subject=subject, attempt=attempt)
-            excluded = ((state.get("excluded") or {}).get(seed)
-                        or (manifest.get("seed_errors") or {}).get(seed))
-            if excluded or (manifest and not manifest.get("runs")):
-                rows.append(dict(**row, status="excluded", reason=excluded or "No usable runs"))
+            excluded = report_exclusion(manifest, state, seed)
+            if excluded:
+                rows.append(dict(**row, status="excluded", reason=excluded))
                 continue
             try:
                 if state.get("status") != "complete" or seed not in (state.get("images") or {}):

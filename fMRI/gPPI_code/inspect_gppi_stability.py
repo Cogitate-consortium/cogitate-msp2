@@ -20,8 +20,10 @@ from scipy.sparse import issparse
 
 if __package__:
     from .average_gppi_in_evc import EVC_MASK_SUFFIX, SEEDS, load_volume, same_grid
+    from .pppi_checkpoint import read_report_fit, report_exclusion
 else:
     from average_gppi_in_evc import EVC_MASK_SUFFIX, SEEDS, load_volume, same_grid
+    from pppi_checkpoint import read_report_fit, report_exclusion
 
 
 TARGETS = {
@@ -182,18 +184,12 @@ def inspect_seed(work, seed, analysis, counts, evc_path, max_min):
 
 def inspect_participant(folder, subject, analysis, evc_root, max_min):
     """Inspect one current participant fit. Safe to call from a worker process."""
-    directory = folder / subject
-    current = directory / "current.json"
     key = dict(analysis=analysis, subject=subject)
     runs, scenarios, skipped = [], [], []
     try:
-        state = read_json(current) if current.exists() else {}
-        if state:
-            work = directory / Path(state["work"]).name
+        state, work, manifest = read_report_fit(folder, subject)
+        if work is not None:
             key["attempt"] = work.name
-            manifest = read_json(work / "inputs.json")
-        else:
-            manifest = read_json(folder / "preflight" / f"{subject}.json")
         counts = trial_counts(manifest, analysis, subject)
     except INPUT_ERRORS as exc:
         skipped.extend(dict(**key, seed=s, status="error", reason=str(exc)) for s in SEEDS)
@@ -201,9 +197,9 @@ def inspect_participant(folder, subject, analysis, evc_root, max_min):
     for seed in SEEDS:
         info = dict(**key, seed=seed)
         rows = [dict(**info, **r) for r in counts]
-        excluded = state.get("excluded", {}).get(seed) or manifest.get("seed_errors", {}).get(seed)
-        if not manifest["runs"] or excluded:
-            skipped.append(dict(**info, status="excluded", reason=excluded or "No usable runs"))
+        excluded = report_exclusion(manifest, state, seed)
+        if excluded:
+            skipped.append(dict(**info, status="excluded", reason=excluded))
             runs.extend(rows)
             continue
         try:
@@ -249,7 +245,7 @@ def run_jobs(jobs, evc_root, max_min, n_jobs):
 
 
 def collect(root, analysis, evc_root, max_min, n_jobs=1):
-    """Use only the attempt pointed to by current.json. Keep missing fits visible."""
+    """Use the current preflight and matching fit. Keep missing fits visible."""
     jobs = collect_jobs(root, analysis)
     runs, scenarios, skipped = [], [], []
     for r, s, errors in run_jobs(jobs, evc_root, max_min, n_jobs):

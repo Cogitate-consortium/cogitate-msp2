@@ -31,6 +31,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from demo_paths import BIDS_ROOT, SUBJECT_CSV
+from gPPI_code.pppi_checkpoint import read_report_fit, report_exclusion
 
 ANALYSES = ("dAT-seen", "AT-seen-go", "AT-seen-no-go")
 DEFAULT_FILTER_COL = "SYNCHRONY_min_seen"
@@ -116,20 +117,24 @@ def process_subject(sub_code: str, *, analysis_root: Path, evc_root: Path) -> Ro
     row.evc_mask = str(mask_path)
     current_path = analysis_root / sub / "current.json"
     try:
+        state, work, manifest = read_report_fit(analysis_root, sub)
+        if manifest and not manifest.get("runs"):
+            raise ValueError("No usable runs")
+        if manifest and "seeds" in manifest and not manifest["seeds"]:
+            raise ValueError("No usable seeds")
+        exclusions = {seed: report_exclusion(manifest, state, seed) for seed in SEEDS}
+        if not state and not any(exclusions.values()):
+            raise ValueError(f"missing participant fit: {current_path}")
+        if state and state.get("status") != "complete":
+            raise ValueError(f"participant fit is {state.get('status', 'unknown')}: {current_path}")
         if not mask_path.is_file():
             raise ValueError(f"missing EVC mask: {mask_path}")
-        if not current_path.is_file():
-            raise ValueError(f"missing participant fit: {current_path}")
-        state = json.loads(current_path.read_text(encoding="utf-8"))
-        if state.get("status") != "complete":
-            raise ValueError(f"participant fit is {state.get('status', 'unknown')}: {current_path}")
         images = state.get("images") or {}
-        missing = [seed for seed in SEEDS if seed not in images or not Path(images[seed]).is_file()]
+        missing = [seed for seed in SEEDS
+                   if exclusions[seed] or seed not in images or not Path(images[seed]).is_file()]
         if missing:
-            excluded = state.get("excluded") or {}
-            detail = ", ".join(f"{seed}: {excluded.get(seed, 'missing contrast')}" for seed in missing)
+            detail = ", ".join(f"{seed}: {exclusions[seed] or 'missing contrast'}" for seed in missing)
             raise ValueError(f"need both seed contrasts ({detail})")
-        work = Path(state["work"])
         mask = load_volume(mask_path)
         if not np.any(np.asarray(mask.dataobj) > 0):
             raise ValueError(f"empty EVC mask: {mask_path}")
@@ -153,7 +158,7 @@ def process_subject(sub_code: str, *, analysis_root: Path, evc_root: Path) -> Ro
         row.loc_mean = f"{means['LOC'][0]:g}"
         row.ffa_voxels = str(means["FFA"][1])
         row.loc_voxels = str(means["LOC"][1])
-    except (OSError, ValueError, KeyError, json.JSONDecodeError,
+    except (OSError, ValueError, KeyError, TypeError,
             nib.filebasedimages.ImageFileError) as exc:
         row.status = "excluded"
         row.reason = str(exc)

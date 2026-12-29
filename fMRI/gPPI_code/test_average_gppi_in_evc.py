@@ -39,6 +39,32 @@ def write_fit(root, code, *, ffa, loc, status="complete", seeds=("FFA", "LOC")):
 
 
 class Average(unittest.TestCase):
+    def test_preflight_overrides_completed_fit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bids = Path(tmp)
+            folder = bids / "derivatives/spm_gppi/dAT-seen"
+            masks = bids / "derivatives/evc_rois"
+            volume = np.ones((2, 2, 2))
+            write_fit(bids, "SC191", ffa=volume, loc=volume)
+            save(masks / "sub-SC191/sub-SC191_evc_300_V1V2.nii.gz", volume)
+            preflight = folder / "preflight/sub-SC191.json"
+            preflight.parent.mkdir()
+            record = dict(subject="sub-SC191", runs=[{"number": 2}], seeds={"FFA": {}, "LOC": {}})
+            inputs = folder / "sub-SC191/attempt/inputs.json"
+            inputs.write_text(json.dumps(dict(record, scan_root="/dev/shm/old")), encoding="utf-8")
+
+            def result(**changes):
+                preflight.write_text(json.dumps(dict(record, **changes)), encoding="utf-8")
+                return evc.process_subject("SC191", analysis_root=folder, evc_root=masks)
+
+            self.assertEqual(result().status, "ok")
+            self.assertIn("Stale fit", result(runs=[{"number": 3}]).reason)
+            row = result(runs=[])
+            self.assertEqual((row.status, row.reason), ("excluded", "No usable runs"))
+            self.assertEqual((row.ffa_mean, row.loc_mean), ("", ""))
+            inputs.unlink()
+            self.assertEqual(result().status, "excluded")
+
     def test_preferred_signs_and_exclusions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
